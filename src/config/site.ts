@@ -64,7 +64,7 @@ export const siteConfig = {
     apkFreeDownload: 'PENDING_CONFIGURATION_FREE_UNAVAILABLE',
     // Nota del requerimiento: el link de la versión Premium envía al bot oficial de Telegram
     premiumContact: 'https://t.me/SpotiFlyOfficial_bot',
-    privacyPolicy: '#', // Documento en APKPure/politica-de-privacidad.html
+    privacyPolicy: '/politica-de-privacidad.html',
   },
 
   plans: {

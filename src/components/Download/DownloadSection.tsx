@@ -41,9 +41,17 @@ export const DownloadSection: React.FC = () => {
 
       {/* Security and Hardware Binding Notice */}
       <div className="max-w-2xl mx-auto mt-16 sm:mt-20 text-center relative z-10">
-        <div className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#121212]/80 border border-white/10 text-xs text-gray-400">
+        <div className="inline-flex flex-wrap items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#121212]/80 border border-white/10 text-xs text-gray-400">
           <ShieldCheck className="w-4 h-4 text-spotifly-green flex-shrink-0" />
           <span>Activación protegida con cifrado de hardware UUID para uso exclusivo en tu dispositivo Android.</span>
+          <a
+            href={siteConfig.urls.privacyPolicy}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-spotifly-green hover:underline font-medium ml-1"
+          >
+            Política de Privacidad
+          </a>
         </div>
       </div>
     </section>

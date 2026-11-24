@@ -29,6 +29,18 @@ export const Footer: React.FC = () => {
         {/* Micro Divider */}
         <div className="w-16 h-0.5 bg-gradient-to-r from-transparent via-spotifly-green/40 to-transparent" />
 
+        {/* Privacy Policy Link */}
+        <div>
+          <a
+            href={siteConfig.urls.privacyPolicy}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-spotifly-muted hover:text-spotifly-green transition-colors duration-200 underline decoration-white/20 hover:decoration-spotifly-green underline-offset-4"
+          >
+            Política de Privacidad
+          </a>
+        </div>
+
         {/* Copyright */}
         <div className="text-xs text-spotifly-muted space-y-1">
           <p>© {siteConfig.brand.year} SpotiFly. Todos los derechos reservados.</p>
