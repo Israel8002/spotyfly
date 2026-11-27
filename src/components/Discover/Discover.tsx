@@ -28,7 +28,7 @@ export const Discover: React.FC<DiscoverProps> = ({ onGoToDownload }) => {
         </h2>
 
         <p className="mt-4 text-base sm:text-xl text-spotifly-muted font-medium max-w-2xl mx-auto">
-          Todo lo que buscas en tu experiencia musical.
+          Capturas de SpotiFly para Android con datos de ejemplo.
         </p>
       </div>
 
@@ -46,25 +46,17 @@ export const Discover: React.FC<DiscoverProps> = ({ onGoToDownload }) => {
             >
               {/* Phone Mockup Column */}
               <div className="w-full lg:w-1/2 flex justify-center mockup-phone">
-                <div className="relative group">
+                <div className="relative group w-full max-w-[280px] sm:max-w-[320px] md:max-w-[360px]">
                   <div className="absolute -inset-4 rounded-[52px] bg-gradient-to-r from-spotifly-green/20 to-spotifly-neon/20 blur-2xl opacity-60 group-hover:opacity-100 transition-opacity duration-700 pointer-events-none" />
-                  <PhoneMockup imageSrc={item.image} altText={item.title} />
+                  <PhoneMockup imageSrc={item.image} altText={item.alt} />
                 </div>
               </div>
 
               {/* Text Description Column */}
               <div className="w-full lg:w-1/2 showcase-text-col max-w-xl">
-                <div className="text-xs sm:text-sm font-black uppercase tracking-[0.25em] text-spotifly-green mb-3">
-                  {item.tag}
-                </div>
-
                 <h3 className="text-2xl sm:text-4xl font-extrabold text-white leading-tight mb-3">
                   {item.title}
                 </h3>
-
-                <h4 className="text-base sm:text-xl font-semibold text-spotifly-neon/90 mb-6">
-                  {item.subtitle}
-                </h4>
 
                 <p className="text-sm sm:text-base text-spotifly-muted leading-relaxed mb-8">
                   {item.description}
@@ -86,7 +78,7 @@ export const Discover: React.FC<DiscoverProps> = ({ onGoToDownload }) => {
                   onClick={onGoToDownload}
                   className="inline-flex items-center gap-2 text-sm font-bold uppercase tracking-widest text-spotifly-green hover:text-white transition-colors group"
                 >
-                  <span>Obtener esta experiencia</span>
+                  <span>Ver opciones de acceso</span>
                   <span className="transition-transform duration-300 group-hover:translate-x-1.5">→</span>
                 </button>
               </div>

@@ -9,7 +9,7 @@ export const Footer: React.FC = () => {
         <div className="relative group">
           <div className="absolute inset-0 bg-[#1ED760]/20 blur-xl rounded-full pointer-events-none group-hover:bg-[#39FF14]/30 transition-all duration-500" />
           <img
-            src={siteConfig.brand.logo.svg}
+            src={siteConfig.brand.logo.src}
             alt={siteConfig.brand.logo.alt}
             className="w-12 h-12 object-contain relative z-10 transition-transform duration-300 group-hover:scale-110"
           />

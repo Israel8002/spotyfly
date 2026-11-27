@@ -38,7 +38,7 @@ export const App: React.FC = () => {
         {/* 2. Discover SpotiFly: 3D Android Mockup Showcases */}
         <Discover onGoToDownload={handleScrollToDownload} />
 
-        {/* 3. Download SpotiFly: Free & Premium Options */}
+        {/* 3. Download SpotiFly: Trial & Premium Options */}
         <DownloadSection />
 
         {/* 4. Minimalist Footer */}

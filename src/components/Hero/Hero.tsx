@@ -44,7 +44,7 @@ export const Hero: React.FC<HeroProps> = ({ onDiscoverClick }) => {
       {/* Top Brand Micro Badge */}
       <div className="pt-2 sm:pt-4 flex items-center gap-2 text-xs tracking-[0.25em] font-extrabold uppercase text-spotifly-green opacity-80">
         <Sparkles className="w-3.5 h-3.5 animate-pulse" />
-        <span>SPOTIFLY VIP • 2026 EDITION</span>
+        <span>{siteConfig.brand.version} • {siteConfig.brand.compatibility}</span>
       </div>
 
       {/* CENTERPIECE: HERO LOGO SPOTIFLY */}
@@ -61,7 +61,7 @@ export const Hero: React.FC<HeroProps> = ({ onDiscoverClick }) => {
         {/* Centerpiece High-res SpotiFly Icon */}
         <div className="relative z-10 w-44 h-44 sm:w-60 sm:h-60 md:w-72 md:h-72 transition-transform duration-700 ease-out group-hover:scale-105">
           <img
-            src={siteConfig.brand.logo.svg}
+            src={siteConfig.brand.logo.src}
             alt={siteConfig.brand.logo.alt}
             className="w-full h-full object-contain filter drop-shadow-[0_0_35px_rgba(30,215,96,0.55)] group-hover:drop-shadow-[0_0_60px_rgba(57,255,20,0.85)]"
           />

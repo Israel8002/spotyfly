@@ -26,24 +26,24 @@ export const DownloadSection: React.FC = () => {
         </h2>
 
         <p className="mt-4 text-base sm:text-xl text-spotifly-muted font-medium max-w-xl mx-auto">
-          Elige cómo quieres disfrutar SpotiFly.
+          SpotiFly {siteConfig.brand.version} para {siteConfig.brand.compatibility}.
         </p>
       </div>
 
       {/* Plans Comparison Grid - Balanced 2-Card Layout */}
       <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-12 items-stretch justify-items-center relative z-10">
-        {/* SPOTIFLY FREE */}
-        <VersionCard plan={siteConfig.plans.free} isPopular={false} />
+        {/* Prueba */}
+        <VersionCard plan={siteConfig.plans.trial} />
 
         {/* SPOTIFLY PREMIUM */}
-        <VersionCard plan={siteConfig.plans.premium} isPopular={true} />
+        <VersionCard plan={siteConfig.plans.premium} />
       </div>
 
       {/* Security and Hardware Binding Notice */}
       <div className="max-w-2xl mx-auto mt-16 sm:mt-20 text-center relative z-10">
         <div className="inline-flex flex-wrap items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#121212]/80 border border-white/10 text-xs text-gray-400">
           <ShieldCheck className="w-4 h-4 text-spotifly-green flex-shrink-0" />
-          <span>Activación protegida con cifrado de hardware UUID para uso exclusivo en tu dispositivo Android.</span>
+          <span>Solicitudes de APK y licencias por Telegram.</span>
           <a
             href={siteConfig.urls.privacyPolicy}
             target="_blank"

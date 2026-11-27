@@ -47,7 +47,7 @@ spotifly-onepage/
 │   │   │   ├── Hero.tsx          # Pantalla inicial 100vh con logo protagónico
 │   │   │   └── SoundWave.tsx     # Ecualizador de ondas de audio animadas
 │   │   └── VersionSelector/
-│   │       └── VersionCard.tsx   # Tarjetas para versiones Free y Premium
+│   │       └── VersionCard.tsx   # Tarjetas de prueba y licencia Premium
 │   ├── config/
 │   │   └── site.ts               # Configuración centralizada de URLs, textos y planes
 │   ├── styles/
@@ -66,9 +66,9 @@ spotifly-onepage/
 
 Todos los parámetros de la marca, enlaces y versiones se gestionan en un único archivo:
 
-- **Versión Free**: Configurada con botón "DESCARGAR FREE" y aviso de *Temporalmente fuera de servicio*.
-- **Versión Premium**: Configurada con botón "OBTENER PREMIUM" conectado directamente al bot oficial de Telegram: [`@SpotiFlyOfficial_bot`](https://t.me/SpotiFlyOfficial_bot).
-- **Capturas de Pantalla**: Enlaza las 5 capturas reales del sistema SpotiFly y el gráfico de funciones 1024x500.
+- La prueba gratuita dura 48 horas o 10 descargas, lo que ocurra primero.
+- El APK y las licencias Premium se solicitan a través del contacto de Telegram que figura en la app. [@lt64x](https://t.me/lt64x)
+- Las cinco capturas muestran la interfaz de SpotiFly v1.3.1 con datos de ejemplo.
 
 ---
 

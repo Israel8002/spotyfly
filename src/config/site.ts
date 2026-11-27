@@ -1,162 +1,120 @@
-/**
- * SpotiFly Central Configuration File
- * Control central para URLs, versiones, textos y assets de la experiencia SpotiFly Immersive.
- */
-
-import captura1 from '../assets/images/captura_1_inicio.png';
-import captura2 from '../assets/images/captura_2_busqueda.png';
-import captura3 from '../assets/images/captura_3_reproductor.png';
-import captura4 from '../assets/images/captura_4_letras.png';
-import captura5 from '../assets/images/captura_5_playlists_descargas.png';
-import featureGraphic from '../assets/images/grafico_de_funciones_1024x500.png';
-import logoSvg from '../assets/logos/spotifly-logo.svg';
-import logoPng from '../assets/logos/spotifly-logo.png';
-
-export interface PlanFeature {
-  text: string;
-  included: boolean;
-}
+import homeScreen from '../assets/images/captura_1_inicio.webp';
+import searchScreen from '../assets/images/captura_2_busqueda.webp';
+import playerScreen from '../assets/images/captura_3_reproductor.webp';
+import lyricsScreen from '../assets/images/captura_4_letras.webp';
+import downloadsScreen from '../assets/images/captura_5_downloads_play.webp';
+import appIcon from '../assets/logos/spotifly-logo.svg';
 
 export interface VersionPlan {
-  id: 'free' | 'premium';
+  id: 'trial' | 'premium';
   name: string;
   badge: string;
-  tagline: string;
   description: string;
   buttonText: string;
   buttonUrl: string;
-  isAvailable: boolean;
-  unavailableNotice?: string;
-  themeColor: string;
   features: string[];
 }
 
 export interface ShowcaseSlide {
   id: string;
-  tag: string;
   title: string;
-  subtitle: string;
   description: string;
   image: string;
+  alt: string;
   highlights: string[];
 }
+
+const contactUrl = 'https://t.me/lt64x';
 
 export const siteConfig = {
   brand: {
     name: 'SpotiFly',
     tagline: 'TU MÚSICA. TU MUNDO. SIN LÍMITES.',
-    heroSubtitle: 'Descubre una nueva forma de disfrutar tu música.',
+    heroSubtitle: 'Descubre música, sigue las letras y escucha tus archivos sin conexión.',
     heroCtaText: 'DESCUBRE SPOTIFLY',
     year: 2026,
-    version: 'v1.2.0 • VIP Edition',
+    version: 'v1.3.1',
+    compatibility: 'Android 7.0 o posterior',
     logo: {
-      svg: logoSvg,
-      png: logoPng,
-      alt: 'SpotiFly Logo',
+      src: appIcon,
+      alt: 'Logotipo de SpotiFly',
     },
-    telegramBot: '@SpotiFlyOfficial_bot',
-    telegramUrl: 'https://t.me/SpotiFlyOfficial_bot',
     developers: ['By. MrDeep', 'By. Rh3N'],
   },
 
   urls: {
-    // Nota del requerimiento: el link de la versión Free está temporalmente fuera de servicio.
-    apkFreeDownload: 'PENDING_CONFIGURATION_FREE_UNAVAILABLE',
-    // Nota del requerimiento: el link de la versión Premium envía al bot oficial de Telegram
-    premiumContact: 'https://t.me/SpotiFlyOfficial_bot',
     privacyPolicy: '/politica-de-privacidad.html',
   },
 
   plans: {
-    free: {
-      id: 'free',
-      name: 'SPOTIFLY FREE',
-      badge: 'Versión Gratuita',
-      tagline: 'Música esencial con anuncios',
-      description: 'Descubre SpotiFly y disfruta de tu música con publicidad.',
-      buttonText: 'DESCARGAR FREE',
-      buttonUrl: '#',
-      isAvailable: false,
-      unavailableNotice: 'Temporalmente fuera de servicio',
-      themeColor: '#39FF14',
+    trial: {
+      id: 'trial',
+      name: 'Prueba SpotiFly',
+      badge: 'Prueba gratuita',
+      description: 'Instala el APK y activa la prueba desde la pantalla de activación.',
+      buttonText: 'Solicitar APK',
+      buttonUrl: contactUrl,
       features: [
-        'Versión gratuita con acceso básico.',
-        'Publicidad integrada en la aplicación.',
-        'Funcionalidades habilitadas para Free.',
-        'Streaming con interrupciones publicitarias.',
-        'Límite de descargas temporales.',
+        '48 horas o 10 descargas, lo que ocurra primero.',
+        'Una prueba por dispositivo.',
+        'Acceso a las funciones durante el período de prueba.',
       ],
-    } as VersionPlan,
-
+    },
     premium: {
       id: 'premium',
-      name: 'SPOTIFLY PREMIUM',
-      badge: 'Acceso VIP Oficial',
-      tagline: 'Libertad absoluta y audio Hi-Fi',
-      description: 'Disfruta una experiencia Premium.',
-      buttonText: 'OBTENER PREMIUM',
-      buttonUrl: 'https://t.me/SpotiFlyOfficial_bot',
-      isAvailable: true,
-      themeColor: '#1ED760',
+      name: 'SpotiFly Premium',
+      badge: 'Licencia',
+      description: 'Solicita tu licencia por Telegram y actívala con la clave que recibas.',
+      buttonText: 'Solicitar licencia',
+      buttonUrl: contactUrl,
       features: [
-        'Experiencia sin publicidad, según las condiciones de la licencia.',
-        'Funciones Premium disponibles sin restricciones.',
-        'Licenciamiento correspondiente (1 Mes, 6 Meses y 1 Año).',
-        'Descargas MP3 directas a tu almacenamiento para escuchar sin internet.',
-        'Audio en alta fidelidad (Hi-Fi 320 Kbps) con ecualización dinámica.',
-        'Letras sincronizadas en tiempo real en modo Karaoke.',
-        'Activación segura y personalizada vinculada al hardware de tu dispositivo.',
+        'Licencias de 1 mes, 6 meses o 1 año.',
+        'Activación vinculada al identificador de tu dispositivo.',
+        'Descargas MP3 y reproducción local con Downloads Play.',
       ],
-    } as VersionPlan,
-  },
+    },
+  } satisfies Record<'trial' | 'premium', VersionPlan>,
 
   showcase: [
     {
       id: 'home',
-      tag: '01 / EXPLORACIÓN',
-      title: 'Pantalla de Inicio & Descubrimiento',
-      subtitle: 'Música seleccionada para tu estado de ánimo',
-      description: 'Accede a tus mezclas diarias, nuevos lanzamientos de tus artistas favoritos y recomendaciones personalizadas que evolucionan con cada escucha.',
-      image: captura1,
-      highlights: ['Recomendaciones en tiempo real', 'Mixes curados diarios', 'Acceso rápido con un toque'],
+      title: 'Descubre música',
+      description: 'Explora sugerencias y novedades desde Inicio. Entra a tus playlists y a tu música sin conexión desde los accesos rápidos.',
+      image: homeScreen,
+      alt: 'Pantalla de inicio de SpotiFly con el acceso a Downloads Play y recomendaciones',
+      highlights: ['Selecciones para ti', 'Acceso rápido a tu biblioteca y a Downloads Play'],
     },
     {
       id: 'search',
-      tag: '02 / BÚSQUEDA INTELIGENTE',
-      title: 'Catálogo Ilimitado en Segundos',
-      subtitle: 'Canciones, artistas y discografías completas',
-      description: 'Motor de búsqueda optimizado con carátulas en alta resolución y navegación por géneros para encontrar exactamente la canción que tienes en mente.',
-      image: captura2,
-      highlights: ['Búsqueda instantánea', 'Perfiles de artistas verificados', 'Portadas HD originales'],
+      title: 'Encuentra canciones y artistas',
+      description: 'Busca en el catálogo y filtra los resultados por canciones, artistas, álbumes o playlists.',
+      image: searchScreen,
+      alt: 'Resultados de búsqueda con filtros de canciones, artistas, álbumes y playlists',
+      highlights: ['Filtros por tipo de contenido', 'Perfiles con canciones populares y discografía'],
     },
     {
       id: 'player',
-      tag: '03 / REPRODUCTOR HI-FI',
-      title: 'Reproductor Cinematográfico Inmersivo',
-      subtitle: 'Sonido Lossless y gestos fluidos',
-      description: 'Diseño minimalista con arte de vinilo giratorio, controles táctiles gestuales para minimizar y reproducción continua en segundo plano con control de notificaciones.',
-      image: captura3,
-      highlights: ['Audio 320 Kbps sin pérdida', 'Deslizar para minimizar', 'Segundo plano ininterrumpido'],
+      title: 'Controla lo que suena',
+      description: 'Abre el reproductor para ver la portada, cambiar el orden de reproducción o consultar la cola. Desliza hacia abajo para volver al minirreproductor.',
+      image: playerScreen,
+      alt: 'Reproductor de SpotiFly con portada, controles y accesos a letras y cola',
+      highlights: ['Cola de reproducción', 'Modo aleatorio y repetición'],
     },
     {
       id: 'lyrics',
-      tag: '04 / MODO KARAOKE',
-      title: 'Letras Sincronizadas en Tiempo Real',
-      subtitle: 'Canta cada verso con precisión de milisegundos',
-      description: 'Integración automática con bases de datos globales de letras que se desplazan dinámicamente al compás de la voz del artista.',
-      image: captura4,
-      highlights: ['Sincronización verso a verso', 'Efecto karaoke con brillo', 'Traducción y lectura fluida'],
+      title: 'Sigue la letra mientras escuchas',
+      description: 'Abre el panel de letras desde el reproductor. Cuando hay una versión sincronizada, la app resalta cada línea a medida que avanza la canción.',
+      image: lyricsScreen,
+      alt: 'Panel de letras con una línea resaltada durante la reproducción',
+      highlights: ['Letras sincronizadas cuando están disponibles', 'Vista de texto para letras sin sincronización'],
     },
     {
-      id: 'offline',
-      tag: '05 / MODO OFFLINE',
-      title: 'Descargas MP3 Directas a tu Teléfono',
-      subtitle: 'Tu música favorita disponible en todo momento',
-      description: 'Baja pistas individuales o colas completas a tu memoria pública de Android para escuchar sin datos móviles, sin señal y con cualquier reproductor.',
-      image: captura5,
-      highlights: ['Archivos MP3 320 Kbps estándar', 'Metadatos y carátulas integrados', 'Cero consumo de datos'],
+      id: 'downloads',
+      title: 'Escucha sin conexión con Downloads Play',
+      description: 'Reproduce el audio guardado en Android. La biblioteca detecta música del dispositivo con tu permiso y también permite añadir carpetas o archivos.',
+      image: downloadsScreen,
+      alt: 'Downloads Play con canciones locales y filtros por artista y álbum',
+      highlights: ['Búsqueda por canción, artista o álbum', 'Reproducción en orden o en modo aleatorio'],
     },
-  ] as ShowcaseSlide[],
-
-  featureGraphic,
+  ] satisfies ShowcaseSlide[],
 };
