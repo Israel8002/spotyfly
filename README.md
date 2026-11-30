@@ -1,6 +1,6 @@
 # SpotiFly Immersive One-Page Experience
 
-Página web promocional cinematográfica de **SpotiFly**, concebida como una experiencia inmersiva continua de scroll vertical, sin menús tradicionales, sin sidebar y con animaciones de nivel cinematográfico impulsadas por GSAP y Tailwind CSS.
+Página web de **SpotiFly**, concebida como una experiencia inmersiva continua de scroll vertical, sin menús tradicionales, sin sidebar y con animaciones de nivel cinematográfico impulsadas por GSAP y Tailwind CSS.
 
 Optimizada y lista para despliegue estático mediante **Cloudflare Workers Static Assets**.
 
