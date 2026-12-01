@@ -1,7 +1,7 @@
 import React from 'react';
 import { siteConfig } from '../../config/site';
 import { VersionCard } from '../VersionSelector/VersionCard';
-import { Sparkles, ShieldCheck } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 
 export const DownloadSection: React.FC = () => {
   return (
@@ -16,34 +16,25 @@ export const DownloadSection: React.FC = () => {
 
       {/* Section Header */}
       <div className="max-w-4xl mx-auto text-center mb-16 sm:mb-24 relative z-10">
-        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/5 border border-white/10 text-spotifly-neon text-xs font-black uppercase tracking-[0.2em] mb-6">
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>ACCESO DIRECTO</span>
-        </div>
-
         <h2 className="text-3xl sm:text-5xl md:text-6xl font-black uppercase tracking-tight text-white font-cinematic">
-          TU MÚSICA <span className="text-spotifly-green text-glow-green">TE ESPERA.</span>
+          DESCARGA <span className="text-spotifly-green text-glow-green">SPOTIFLY</span>
         </h2>
 
         <p className="mt-4 text-base sm:text-xl text-spotifly-muted font-medium max-w-xl mx-auto">
-          SpotiFly {siteConfig.brand.version} para {siteConfig.brand.compatibility}.
+          Versión {siteConfig.brand.version}
         </p>
       </div>
 
       {/* Plans Comparison Grid - Balanced 2-Card Layout */}
       <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-12 items-stretch justify-items-center relative z-10">
-        {/* Prueba */}
-        <VersionCard plan={siteConfig.plans.trial} />
-
-        {/* SPOTIFLY PREMIUM */}
-        <VersionCard plan={siteConfig.plans.premium} />
+        <VersionCard plan={siteConfig.plans.android} />
+        <VersionCard plan={siteConfig.plans.license} />
       </div>
 
-      {/* Security and Hardware Binding Notice */}
+      {/* Privacy policy */}
       <div className="max-w-2xl mx-auto mt-16 sm:mt-20 text-center relative z-10">
-        <div className="inline-flex flex-wrap items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#121212]/80 border border-white/10 text-xs text-gray-400">
+        <div className="inline-flex flex-wrap items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#121212]/80 border border-white/10 text-sm text-gray-400">
           <ShieldCheck className="w-4 h-4 text-spotifly-green flex-shrink-0" />
-          <span>Solicitudes de APK y licencias por Telegram.</span>
           <a
             href={siteConfig.urls.privacyPolicy}
             target="_blank"

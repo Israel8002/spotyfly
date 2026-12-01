@@ -23,8 +23,8 @@ export const PhoneMockup: React.FC<PhoneMockupProps> = ({
       <img
         src={imageSrc}
         alt={altText}
-        width={780}
-        height={1688}
+        width={608}
+        height={1344}
         loading="lazy"
         decoding="async"
         className="block w-full h-auto"
