@@ -1,0 +1,49 @@
+apply plugin: 'com.android.application'
+
+def localLicenseSalt = file('../../.license-salt')
+def downloadLicenseSalt = providers.environmentVariable('SPOTIFLY_DOWNLOAD_LICENSE_SALT')
+    .orElse(localLicenseSalt.isFile() ? localLicenseSalt.getText('UTF-8') : '').get().trim()
+
+android {
+    namespace 'com.mrdeep.app'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.mrdeep.app.freeware'
+        minSdk 24
+        targetSdk 36
+        versionCode 10
+        versionName '1.4.5'
+        buildConfigField 'String', 'DOWNLOAD_LICENSE_SALT', groovy.json.JsonOutput.toJson(downloadLicenseSalt)
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+
+    sourceSets {
+        main.java.srcDir '../../android-native'
+    }
+}
+
+android.applicationVariants.configureEach { variant ->
+    variant.outputs.configureEach { output ->
+        output.outputFileName = "Spotifly-v${variant.versionName}.apk"
+    }
+}
+
+repositories {
+    google()
+    mavenCentral()
+}
+
+dependencies {
+    implementation project(':capacitor-android')
+    implementation 'androidx.appcompat:appcompat:1.7.1'
+    implementation 'androidx.activity:activity:1.11.0'
+}

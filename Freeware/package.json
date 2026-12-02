@@ -1,0 +1,15 @@
+{
+  "name": "spotifly",
+  "version": "1.4.5",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "sync": "node sync-capacitor.js",
+    "test": "node tests/verify-dom-contract.js && node tests/verify-ui-integration.js && node tests/verify-lyrics.js && node tests/verify-runtime.js && node tests/test-license-validation.js && node tests/verify-mp3.js"
+  },
+  "dependencies": {
+    "@breezystack/lamejs": "1.2.7",
+    "@capacitor/android": "8.4.1",
+    "@capacitor/core": "8.4.1"
+  }
+}

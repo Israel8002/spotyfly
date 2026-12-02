@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="en" data-appearance="black" data-motion="on">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#121212">
+    <meta name="description" content="Spotifly - Modern Music Streaming Web Application">
+    <title>Spotifly</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="stylesheet" href="styles.css">
+    <!-- Spotifly Brand Hook: Reemplaza el saludo horario tradicional por la marca Spotifly -->
+    <script>
+        window.MakPlayHomeComposer = {
+            greetingForLocalHour: function() { return "Spotifly"; }
+        };
+        // Auto-configure API base: Capacitor Android connects directly to https://api.makplay.com
+        const isCapacitorApp = Boolean(window.Capacitor?.isNativePlatform?.() || window.Capacitor?.platform === "android" || window.location.protocol === "capacitor:" || (window.location.hostname === "localhost" && !window.location.port));
+        const currentStoredBase = localStorage.getItem("makplay_api_base") || "";
+        if (isCapacitorApp || currentStoredBase === "https://localhost" || currentStoredBase === "http://localhost" || currentStoredBase === "capacitor://localhost") {
+            localStorage.setItem("makplay_api_base", "https://api.makplay.com");
+        } else if (window.location.port === "3000" && window.location.hostname === "localhost") {
+            localStorage.setItem("makplay_api_base", window.location.origin);
+        } else if (!currentStoredBase) {
+            localStorage.setItem("makplay_api_base", "https://api.makplay.com");
+        }
+    </script>
+</head>
+<body>
+    <!-- Top Bar Principal -->
+    <header id="topBar" class="top-bar">
+        <div class="top-bar-left">
+            <button id="brandButton" class="brand-btn" aria-label="Spotifly Home">
+                <svg class="brand-icon" viewBox="0 0 512 512" width="28" height="28" fill="none" aria-hidden="true">
+                    <rect width="512" height="512" rx="128" fill="#141414" />
+                    <circle cx="256" cy="256" r="210" stroke="#1db954" stroke-opacity="0.35" stroke-width="8" fill="none" />
+                    <path d="M145 155 C 205 195, 307 195, 367 155" fill="none" stroke="#1ed760" stroke-width="32" stroke-linecap="round" />
+                    <path d="M170 210 C 218 245, 294 245, 342 210" fill="none" stroke="#1ed760" stroke-width="28" stroke-linecap="round" />
+                    <path d="M195 265 C 230 292, 282 292, 317 265" fill="none" stroke="#1ed760" stroke-width="24" stroke-linecap="round" />
+                    <path d="M256 270 L256 345" stroke="#1ed760" stroke-width="24" stroke-linecap="round" />
+                    <path d="M224 320 L256 352 L288 320" fill="none" stroke="#1ed760" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" />
+                    <path d="M175 375 L175 410 L337 410 L337 375" fill="none" stroke="#1ed760" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+            </button>
+            <h1 id="homeGreeting" class="home-greeting">Spotifly</h1>
+        </div>
+        <div class="top-bar-right">
+            <button id="openSearchTop" class="btn-icon" aria-label="Search">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+            </button>
+            <button id="refreshHome" class="btn-icon" aria-label="Refresh catalog">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="23 4 23 10 17 10"></polyline>
+                    <polyline points="1 20 1 14 7 14"></polyline>
+                    <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- Contenedor Principal de Vistas -->
+    <div class="app-views-container">
+        <!-- Vista 1: Home -->
+        <main id="homeView" class="view" role="main">
+            <section id="homeQuickAccess" class="home-quick-access" aria-label="Quick access"></section>
+
+            <section id="homeDownloadsEntry" class="home-offline-section" aria-labelledby="homeOfflineTitle">
+                <div class="section-heading home-offline-heading">
+                    <h3 id="homeOfflineTitle">Offline songs</h3>
+                    <button type="button" id="homeOfflineOpen">See all</button>
+                </div>
+                <div id="homeOfflineSongs" class="home-offline-list">
+                    <p class="home-offline-empty">Your saved songs will appear here.</p>
+                </div>
+            </section>
+
+            <!-- Elemento Featured Hero -->
+            <section id="homeFeatured" class="home-featured" aria-label="Featured"></section>
+
+            <!-- Carruseles y Secciones Dinámicas -->
+            <div id="homeSections" class="home-sections"></div>
+        </main>
+
+        <!-- Vista 2: Recommendations (Discover) -->
+        <div id="recommendationsView" class="view view-hidden" role="region" aria-label="Recommendations">
+            <header class="section-heading">
+                <h2>Made for you</h2>
+                <p class="section-subtitle">Personalized discovery updated daily</p>
+            </header>
+            <div class="recommendations-container"></div>
+        </div>
+
+        <!-- Vista 3: Search -->
+        <div id="searchView" class="view view-hidden" role="region" aria-label="Search">
+            <h2 class="search-title">Search</h2>
+            <div class="search-header">
+                <div class="search-input-wrapper">
+                    <svg class="search-input-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                    <input type="search" id="searchInput" class="search-input" placeholder="What do you want to listen to?" autocomplete="off" spellcheck="false" />
+                    <button type="button" id="clearSearch" class="search-clear-btn" aria-label="Clear search">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <line x1="18" y1="6" x2="6" y2="18"></line>
+                            <line x1="6" y1="6" x2="18" y2="18"></line>
+                        </svg>
+                    </button>
+                </div>
+                <button type="button" id="closeSearch" class="btn-text" aria-label="Close search">Cancel</button>
+            </div>
+
+            <!-- Filtros de Tipo de Search -->
+            <div class="search-filters-bar" aria-label="Search filters">
+                <button type="button" class="filter-chip active" data-search-type="all">All</button>
+                <button type="button" class="filter-chip" data-search-type="songs">Songs</button>
+                <button type="button" class="filter-chip" data-search-type="artists">Artists</button>
+                <button type="button" class="filter-chip" data-search-type="albums">Albums</button>
+                <button type="button" class="filter-chip" data-search-type="playlists">Playlists</button>
+            </div>
+
+            <!-- Contenedor de Resultados Dinámicos -->
+            <div id="searchResults" class="search-results"></div>
+        </div>
+
+        <!-- Vista 4: Biblioteca -->
+        <div id="libraryView" class="view view-hidden" role="region" aria-label="Your Library">
+            <div class="library-header">
+                <div class="library-header-title">
+                    <h2>Your Library</h2>
+                </div>
+                <div class="library-header-actions">
+                    <button type="button" id="createLibraryPlaylist" class="btn-primary" aria-label="Create playlist">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <line x1="12" y1="5" x2="12" y2="19"></line>
+                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                        </svg>
+                        <span>New Playlist</span>
+                    </button>
+                    <button type="button" id="clearLibrary" class="btn-secondary" aria-label="Clear library">Clear</button>
+                </div>
+            </div>
+
+            <!-- Contenido de la Biblioteca -->
+            <div id="libraryDownloadsEntry"></div>
+            <div id="libraryContent" class="library-content"></div>
+        </div>
+
+        <section id="downloadsView" class="view view-hidden downloads-view" aria-labelledby="downloadsTitle">
+            <div class="downloads-navigation">
+                <button type="button" id="downloadsBack" class="downloads-back">‹ <span>Back</span></button>
+                <button type="button" id="downloadsRefresh" class="btn-secondary">Refresh</button>
+            </div>
+            <header class="downloads-header">
+                <span class="downloads-art downloads-art-hero" id="downloadsHeroIcon" aria-hidden="true"></span>
+                <div>
+                    <h2 id="downloadsTitle" tabindex="-1">Offline songs</h2>
+                    <p id="downloadsSummary">Music on your device</p>
+                </div>
+            </header>
+            <div class="downloads-actions">
+                <button type="button" id="downloadsPlay" class="btn-primary" disabled>▶ <span>Play all</span></button>
+                <button type="button" id="downloadsShuffle" class="btn-secondary" disabled>Shuffle</button>
+            </div>
+            <details id="downloadsFolders" class="downloads-folders">
+                <summary>Folders and files</summary>
+                <div id="downloadsSources"></div>
+                <div class="downloads-actions">
+                    <button type="button" id="downloadsPermission" class="btn-secondary view-hidden">Allow music access</button>
+                    <button type="button" id="downloadsAddFolder" class="btn-secondary">Add folder</button>
+                    <button type="button" id="downloadsAddFiles" class="btn-secondary">Choose files</button>
+                </div>
+            </details>
+            <input type="file" id="downloadsFolderInput" webkitdirectory multiple hidden>
+            <input type="file" id="downloadsFilesInput" accept="audio/*,.mp3,.m4a,.aac,.flac,.ogg,.opus,.wav,.wma,.aiff,.alac,.m4b,.mp4,.oga,.aif,.amr,.mka,.webm,.3ga,.mp2,.ac3" multiple hidden>
+            <label class="downloads-search">
+                <span class="downloads-search-icon" aria-hidden="true"></span>
+                <input type="search" id="downloadsQuery" aria-label="Search downloads" placeholder="Search song, artist, or album" autocomplete="off">
+            </label>
+            <div class="downloads-tabs" role="group" aria-label="Browse downloads">
+                <button type="button" class="filter-chip active" data-downloads-mode="songs" aria-pressed="true">Songs</button>
+                <button type="button" class="filter-chip" data-downloads-mode="artists" aria-pressed="false">Artists</button>
+                <button type="button" class="filter-chip" data-downloads-mode="albums" aria-pressed="false">Albums</button>
+            </div>
+            <div id="downloadsStatus" class="downloads-status" role="status"></div>
+            <div id="downloadsResults" class="downloads-results"></div>
+            <button type="button" id="downloadsMore" class="btn-secondary downloads-more view-hidden">Show more</button>
+        </section>
+
+        <!-- Vista 5: Ajustes -->
+        <div id="settingsView" class="view view-hidden" role="region" aria-label="Settings">
+            <header class="settings-header">
+                <h2>Settings</h2>
+            </header>
+
+            <!-- Sección: Versión e Información -->
+            <section class="settings-section settings-version-section">
+                <h3 class="settings-section-title">Version</h3>
+                <div class="settings-version-card glass-panel">
+                    <div class="settings-version-header">
+                        <div class="settings-version-brand">
+                            <svg class="brand-icon" viewBox="0 0 512 512" width="26" height="26" fill="none" aria-hidden="true">
+                                <rect width="512" height="512" rx="128" fill="#141414" />
+                                <circle cx="256" cy="256" r="210" stroke="#1db954" stroke-opacity="0.35" stroke-width="8" fill="none" />
+                                <path d="M145 155 C 205 195, 307 195, 367 155" fill="none" stroke="#1ed760" stroke-width="32" stroke-linecap="round" />
+                                <path d="M170 210 C 218 245, 294 245, 342 210" fill="none" stroke="#1ed760" stroke-width="28" stroke-linecap="round" />
+                                <path d="M195 265 C 230 292, 282 292, 317 265" fill="none" stroke="#1ed760" stroke-width="24" stroke-linecap="round" />
+                                <path d="M256 270 L256 345" stroke="#1ed760" stroke-width="24" stroke-linecap="round" />
+                                <path d="M224 320 L256 352 L288 320" fill="none" stroke="#1ed760" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" />
+                                <path d="M175 375 L175 410 L337 410 L337 375" fill="none" stroke="#1ed760" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                            <strong>Spotifly v1.4.5</strong>
+                        </div>
+                        <span class="version-badge">Build 2026</span>
+                    </div>
+                    <div class="settings-version-body">
+                        <p class="version-copyright">© <span id="currentYear">2026</span> Spotifly. All rights reserved.</p>
+                        <div class="developer-info-row">
+                            <span class="dev-label">Developer:</span>
+                            <span class="dev-author">By. <strong>MrDeep</strong></span>
+                        </div>
+                        <div class="developer-info-row">
+                            <span class="dev-label">Co-developer:</span>
+                            <span class="dev-author">By. <strong>Rh3N</strong></span>
+                        </div>
+                        <div class="developer-info-row">
+                            <span class="dev-label">Telegram:</span>
+                            <a href="https://t.me/lt64x" target="_blank" rel="noopener noreferrer" class="dev-telegram-link">
+                                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+                                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.74-.55 2.92-1.27 4.86-2.11 5.83-2.52 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/>
+                                </svg>
+                                <span>@lt64x</span>
+                            </a>
+                        </div>
+                        <div class="developer-info-row license-info-row">
+                            <span class="dev-label">License:</span>
+                            <span id="settingsLicenseStatus" class="dev-author">Inactive</span>
+                        </div>
+                        <div class="developer-info-row license-info-row">
+                            <span class="dev-label">Expires:</span>
+                            <span id="settingsLicenseExp" class="dev-author">--/--/----</span>
+                        </div>
+                        <div class="developer-info-row license-info-row">
+                            <span class="dev-label">Device:</span>
+                            <span id="settingsLicenseUUID" class="dev-author" style="font-family: monospace; font-size: 11px; opacity: 0.85;">--</span>
+                        </div>
+                        <button type="button" id="settingsManageLicense" class="settings-option">Manage download license</button>
+                        <button type="button" id="settingsCheckUpdates" class="settings-option view-hidden">Check for updates</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Sección: Calidad de Audio -->
+            <section class="settings-section">
+                <h3 class="settings-section-title">Audio Quality</h3>
+                <div class="settings-options-group">
+                    <button type="button" class="settings-option active" data-audio-quality="auto" aria-pressed="true">Auto</button>
+                    <button type="button" class="settings-option" data-audio-quality="96" aria-pressed="false">96 kbps</button>
+                    <button type="button" class="settings-option" data-audio-quality="160" aria-pressed="false">160 kbps</button>
+                    <button type="button" class="settings-option" data-audio-quality="320" aria-pressed="false">320 kbps</button>
+                </div>
+                <div id="settingsQualitySummary" class="settings-summary">Auto · 160 kbps</div>
+                <div id="settingsQualityNote" class="settings-note">Quality adapts based on network stability.</div>
+            </section>
+
+            <!-- Sección: Apariencia / Tema -->
+            <section class="settings-section">
+                <h3 class="settings-section-title">Appearance</h3>
+                <div id="appearanceOptions" class="settings-options-group">
+                    <button type="button" class="settings-option active" data-appearance="black" aria-pressed="true">Black (OLED)</button>
+                    <button type="button" class="settings-option" data-appearance="blue" aria-pressed="false">Dark Blue</button>
+                    <button type="button" class="settings-option" data-appearance="white" aria-pressed="false">Light</button>
+                </div>
+            </section>
+
+            <!-- Sección: Efectos y Animación -->
+            <section class="settings-section">
+                <div class="settings-row-toggle">
+                    <div class="settings-toggle-text">
+                        <h3 class="settings-section-title">Motion Effects</h3>
+                        <div id="settingsMotionStatus" class="settings-note">On · Interface effects enabled.</div>
+                    </div>
+                    <button type="button" id="settingsMotionToggle" class="toggle-btn is-enabled" role="switch" aria-checked="true" aria-label="Toggle motion effects">
+                        <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- Sección: Almacenamiento y Caché -->
+            <section class="settings-section">
+                <h3 class="settings-section-title">Storage & Cache</h3>
+                <div class="storage-bar-track">
+                    <div id="settingsStorageBar" class="storage-bar-fill" style="width: 0%;"></div>
+                </div>
+                <div class="storage-metrics-row">
+                    <span>Used: <strong id="settingsStorageUsed">0 MB</strong></span>
+                    <span>Quota: <strong id="settingsStorageQuota">0 MB</strong></span>
+                </div>
+                <div id="settingsAudioCacheStatus" class="settings-note">Cache: 0 items stored.</div>
+                <div id="settingsStorageNote" class="settings-note">Offline storage for audio tracks and artwork.</div>
+                <div class="settings-actions-row">
+                    <button type="button" id="settingsClearAudioCache" class="btn-secondary">Clear Audio Cache</button>
+                </div>
+            </section>
+
+            <!-- Sección: Diagnósticos de Red -->
+            <section class="settings-section">
+                <h3 class="settings-section-title">Network Diagnostics</h3>
+                <div class="diagnostics-grid">
+                    <div class="diag-item"><span class="diag-label">Summary</span><span id="settingsNetworkQuickSummary" class="diag-val">-</span></div>
+                    <div class="diag-item"><span class="diag-label">Context</span><span id="settingsNetworkContext" class="diag-val">-</span></div>
+                    <div class="diag-item"><span class="diag-label">Engine</span><span id="settingsNetworkEngine" class="diag-val">-</span></div>
+                    <div class="diag-item"><span class="diag-label">Hints</span><span id="settingsNetworkHints" class="diag-val">-</span></div>
+                    <div class="diag-item"><span class="diag-label">Type</span><span id="settingsNetworkEffectiveType" class="diag-val">-</span></div>
+                    <div class="diag-item"><span class="diag-label">Downlink</span><span id="settingsNetworkDownlink" class="diag-val">-</span></div>
+                    <div class="diag-item"><span class="diag-label">RTT</span><span id="settingsNetworkRtt" class="diag-val">-</span></div>
+                    <div class="diag-item"><span class="diag-label">Save Data</span><span id="settingsNetworkSaveData" class="diag-val">-</span></div>
+                    <div class="diag-item"><span class="diag-label">Online</span><span id="settingsNetworkOnline" class="diag-val">-</span></div>
+                    <div class="diag-item"><span class="diag-label">Buffering</span><span id="settingsNetworkBuffering" class="diag-val">-</span></div>
+                    <div class="diag-item"><span class="diag-label">Recommendation</span><span id="settingsNetworkRecommendation" class="diag-val">-</span></div>
+                </div>
+                <div id="settingsNetworkDiagnosticsNote" class="settings-note">Network telemetry for audio bitrate decisions.</div>
+                <div class="settings-actions-row">
+                    <button type="button" id="settingsRefreshNetworkDiagnostics" class="btn-secondary">Refresh Diagnostics</button>
+                    <button type="button" id="settingsCopyNetworkDiagnostics" class="btn-secondary">Copy Diagnostics</button>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <!-- Mini-Player Flotante -->
+    <aside id="miniPlayer" class="mini-player view-hidden" aria-label="Mini player">
+        <div id="miniProgress" class="mini-progress-bar"></div>
+        <div class="mini-player-body">
+            <div id="miniOpen" class="mini-player-info" role="button" tabindex="0" aria-label="Open full player">
+                <img id="miniCover" class="mini-cover" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' fill='%23282828'/%3E%3C/svg%3E" alt="Song cover" />
+                <div class="mini-player-text">
+                    <div id="miniTitle" class="mini-title">Not playing</div>
+                    <div id="miniArtist" class="mini-artist">Select a track</div>
+                </div>
+            </div>
+            <div id="miniSource" class="mini-source view-hidden"></div>
+            <div class="mini-player-actions">
+                <button type="button" id="miniLike" class="btn-icon" aria-label="Like" title="Save to Liked Songs">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+                    </svg>
+                </button>
+                <button type="button" id="miniAddPlaylist" class="btn-icon" aria-label="Add to playlist" title="Add to playlist">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <line x1="12" y1="8" x2="12" y2="16"></line>
+                        <line x1="8" y1="12" x2="16" y2="12"></line>
+                    </svg>
+                </button>
+                <button type="button" id="miniPlay" class="btn-icon btn-play" aria-label="Play or pause">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+                        <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Reproductor Full-Screen (Pantalla Completa) -->
+    <div id="fullPlayer" class="full-player view-hidden" aria-hidden="true" role="dialog" aria-label="Full-screen player">
+        <div class="full-player-backdrop"></div>
+        <div id="playerDragHandle" class="player-drag-handle" title="Swipe down to minimize"></div>
+        <div class="full-player-header">
+            <button type="button" id="minimizePlayer" class="btn-icon" aria-label="Minimize player">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+            </button>
+            <div id="fullSource" class="full-source">Spotifly</div>
+            <div class="full-player-header-actions">
+                <button type="button" id="fullLyricsHeaderBtn" class="btn-icon" aria-label="Lyrics" title="View lyrics">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                        <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                        <line x1="12" y1="19" x2="12" y2="23"></line>
+                        <line x1="8" y1="23" x2="16" y2="23"></line>
+                    </svg>
+                </button>
+                <button type="button" id="fullQueueHeaderBtn" class="btn-icon" aria-label="Queue" title="View queue">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="8" y1="6" x2="21" y2="6"></line>
+                        <line x1="8" y1="12" x2="21" y2="12"></line>
+                        <line x1="8" y1="18" x2="21" y2="18"></line>
+                        <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                        <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                        <line x1="3" y1="18" x2="3.01" y2="18"></line>
+                    </svg>
+                </button>
+                <button type="button" id="playerMore" class="btn-icon" aria-label="More options" title="More options">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="1"></circle>
+                        <circle cx="19" cy="12" r="1"></circle>
+                        <circle cx="5" cy="12" r="1"></circle>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <div id="playerContent" class="full-player-content">
+            <div class="full-cover-wrapper">
+                <img id="fullCover" class="full-cover" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 300'%3E%3Crect width='300' height='300' fill='%23282828'/%3E%3C/svg%3E" alt="Album artwork" />
+            </div>
+
+            <div class="full-track-info">
+                <div class="full-title-row">
+                    <div class="full-text-wrap">
+                        <h2 id="fullTitle" class="full-title">Track Title</h2>
+                        <p id="fullArtist" class="full-artist">Artist Name</p>
+                    </div>
+                    <div class="full-title-actions">
+                        <button type="button" id="likeCurrent" class="btn-icon" aria-label="Like" title="Save to Liked Songs">
+                            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+                            </svg>
+                        </button>
+                        <button type="button" id="fullAddPlaylist" class="btn-icon" aria-label="Add to playlist" title="Add to playlist">
+                            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <line x1="12" y1="8" x2="12" y2="16"></line>
+                                <line x1="8" y1="12" x2="16" y2="12"></line>
+                            </svg>
+                        </button>
+                        <button type="button" id="fullDownloadTrack" class="btn-icon" aria-label="Download song" title="Download song as MP3">
+                            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                <polyline points="7 10 12 15 17 10"></polyline>
+                                <line x1="12" y1="15" x2="12" y2="3"></line>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Barra de Progreso y Seek -->
+                <div class="seek-container">
+                    <input type="range" id="seekSlider" class="seek-slider" disabled min="0" max="100" value="0" step="0.1" aria-label="Playback position" />
+                    <div class="seek-time-row">
+                        <span id="currentTime" class="time-label">0:00</span>
+                        <span id="totalTime" class="time-label">0:00</span>
+                    </div>
+                </div>
+
+                <!-- Controles de Reproducción -->
+                <div class="player-controls">
+                    <button type="button" id="shuffleButton" class="btn-icon control-btn" aria-label="Shuffle">
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="16 3 21 3 21 8"></polyline>
+                            <line x1="4" y1="20" x2="21" y2="3"></line>
+                            <polyline points="21 16 21 21 16 21"></polyline>
+                            <line x1="15" y1="15" x2="21" y2="21"></line>
+                            <line x1="4" y1="4" x2="9" y2="9"></line>
+                        </svg>
+                    </button>
+                    <button type="button" id="prevButton" class="btn-icon control-btn" aria-label="Previous track">
+                        <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true">
+                            <polygon points="19 20 9 12 19 4 19 20"></polygon>
+                            <line x1="5" y1="19" x2="5" y2="5" stroke="currentColor" stroke-width="2" stroke-linecap="round"></line>
+                        </svg>
+                    </button>
+                    <button type="button" id="fullPlay" class="btn-icon control-btn btn-play-large" aria-label="Resume" aria-pressed="false">
+                        <svg class="full-transport-play" viewBox="0 0 32 32" width="32" height="32" fill="currentColor" aria-hidden="true">
+                            <path d="M9 5.5a1.5 1.5 0 0 1 2.3-1.27l16 10.5a1.5 1.5 0 0 1 0 2.54l-16 10.5A1.5 1.5 0 0 1 9 26.5z"/>
+                        </svg>
+                        <svg class="full-transport-pause" viewBox="0 0 32 32" width="32" height="32" fill="currentColor" aria-hidden="true">
+                            <rect x="6" y="3" width="7" height="26" rx="2.5"/>
+                            <rect x="19" y="3" width="7" height="26" rx="2.5"/>
+                        </svg>
+                    </button>
+                    <button type="button" id="nextButton" class="btn-icon control-btn" aria-label="Next track">
+                        <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true">
+                            <polygon points="5 4 15 12 5 20 5 4"></polygon>
+                            <line x1="19" y1="5" x2="19" y2="19" stroke="currentColor" stroke-width="2" stroke-linecap="round"></line>
+                        </svg>
+                    </button>
+                    <button type="button" id="repeatButton" class="btn-icon control-btn" aria-label="Repeat">
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="17 1 21 5 17 9"></polyline>
+                            <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+                            <polyline points="7 23 3 19 7 15"></polyline>
+                            <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+                        </svg>
+                    </button>
+                </div>
+                <div id="fullTransportState" class="full-transport-state" data-state="paused">
+                    <span id="fullTransportAction" class="full-transport-action" aria-hidden="true">Resume</span>
+                    <div class="full-transport-status" role="status">
+                        <span class="full-transport-meter" aria-hidden="true"><i></i><i></i><i></i></span>
+                        <span id="fullTransportStatus">Paused</span>
+                    </div>
+                </div>
+
+                <!-- Pestañas Rápidas del Reproductor (Letras, Cola, Relacionados) -->
+                <div class="player-tabs-header" role="tablist" aria-label="Player sections">
+                    <button type="button" class="player-tab" data-player-tab="lyrics" role="tab" aria-selected="false">Lyrics</button>
+                    <button type="button" class="player-tab" data-player-tab="queue" role="tab" aria-selected="false">Queue</button>
+                    <button type="button" class="player-tab" data-player-tab="related" role="tab" aria-selected="false">More from this artist</button>
+                </div>
+
+                <!-- Indicador de progreso de acciones secundarias -->
+                <div id="itemActionsPlayerProgressFill" class="view-hidden"></div>
+            </div>
+        </div>
+
+        <!-- Hojas / Paneles Deslizables Separados (Lyrics, Queue, Related) -->
+        <div id="lyricsPanel" class="player-tab-panel player-sheet view-hidden" role="tabpanel" aria-label="Song lyrics">
+            <div class="sheet-sub-header">
+                <button type="button" class="sheet-back-btn" data-close-sheet aria-label="Back to player">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                    <span>Back</span>
+                </button>
+                <span class="sheet-header-title">Lyrics</span>
+            </div>
+            <div class="lyrics-sheet-content"><div class="lyrics-lines"></div></div>
+        </div>
+        <div id="queuePanel" class="player-tab-panel player-sheet view-hidden" role="tabpanel" aria-label="Playback queue"></div>
+        <div id="relatedPanel" class="player-tab-panel player-sheet view-hidden" role="tabpanel" aria-label="More from this artist">
+            <div class="sheet-sub-header">
+                <button type="button" class="sheet-back-btn" data-close-sheet aria-label="Back to player">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                    <span>Back</span>
+                </button>
+                <span class="sheet-header-title">More from this artist</span>
+            </div>
+            <div class="related-sheet-content"></div>
+        </div>
+    </div>
+
+    <!-- Barra de Navegación Inferior (Bottom Bar) -->
+    <nav class="bottom-nav" aria-label="Main navigation">
+        <button type="button" class="nav-item active" data-view="homeView" aria-label="Home">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3.5 10 12 3l8.5 7v10.5h-6v-6h-5v6h-6z" />
+            </svg>
+            <span>Home</span>
+        </button>
+        <button type="button" class="nav-item" data-view="recommendationsView" aria-label="Discover">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"></circle>
+                <path d="m15.5 8.5-2 5-5 2 2-5z"></path>
+            </svg>
+            <span>Discover</span>
+        </button>
+        <button type="button" class="nav-item" data-view="searchView" aria-label="Search">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <span>Search</span>
+        </button>
+        <button type="button" class="nav-item" data-view="libraryView" aria-label="Library">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 4h4v16H4zM11 4h4v16h-4zM17 5l3-.8 4 15-3 .8z"></path>
+            </svg>
+            <span>Library</span>
+        </button>
+        <button type="button" class="nav-item" data-view="settingsView" aria-label="Settings">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+            <span>Settings</span>
+        </button>
+    </nav>
+
+    <!-- Modal para Gestión de Playlist -->
+    <div id="playlistModal" class="modal-overlay view-hidden" aria-hidden="true" role="dialog" aria-labelledby="playlistModalTitle" aria-describedby="playlistModalDescription">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="playlistModalTitle" class="modal-title">New Playlist</h2>
+                <p id="playlistModalDescription" class="modal-description">Give your playlist a title.</p>
+            </div>
+            <form id="playlistForm" class="modal-form" onsubmit="return false;">
+                <label for="playlistNameInput" class="modal-label">Playlist Name</label>
+                <input type="text" id="playlistNameInput" class="modal-input" placeholder="My playlist #1" autocomplete="off" maxlength="80" />
+                <div id="playlistPickerField" class="modal-field view-hidden">
+                    <label for="playlistPicker" class="modal-label">Select Playlist</label>
+                    <select id="playlistPicker" class="modal-select"></select>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn-secondary" data-playlist-cancel>Cancel</button>
+                    <button type="submit" id="playlistSave" class="btn-primary">Create</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Contenedor Toast para Notificaciones Flotantes -->
+    <div id="toast" class="toast-container view-hidden" role="status" aria-live="polite"></div>
+
+    <!-- Elemento Nativo de Audio HTML5 -->
+    <audio id="audio" preload="metadata"></audio>
+
+    <!-- Spotifly Recommendations Engine (Discover Tab) -->
+    <script>
+        window.MakPlayRecommendationPage = {
+            render: function() {
+                const container = document.querySelector("#recommendationsView .recommendations-container");
+                if (!container) return;
+                const state = window.state || {};
+                const tracks = [
+                    ...(state.recommendations || []),
+                    ...(state.homePool || []),
+                    ...(state.releases || []),
+                    ...(state.queue || []).filter(track => !track.localDownload),
+                    ...(state.recent || [])
+                ];
+                const unique = [];
+                const seen = new Set();
+                for (const t of tracks) {
+                    const id = t?.id || t?.track_id || t?.spotify_id;
+                    if (id && !seen.has(id)) {
+                        seen.add(id);
+                        unique.push(t);
+                    }
+                }
+
+                if (!unique.length) {
+                    container.innerHTML = '<div class="empty-state"><h3>Discover your next sound</h3><p>Play a few songs from Home or Search to shape your personalized recommendations.</p></div>';
+                    return;
+                }
+
+                const mixes = [
+                    { title: "Daily Mix 1", desc: "Made for you • Fresh discoveries", art: "daily", tracks: unique.slice(0, 6) },
+                    { title: "Discovery Weekly", desc: "Your weekly mixtape of fresh music", art: "weekly", tracks: unique.slice(6, 12) },
+                    { title: "Release Radar", desc: "Catch all the latest releases", art: "radar", tracks: unique.slice(12, 18) }
+                ];
+
+                let html = '<div class="discover-hero-grid">' +
+                    mixes.filter(m => m.tracks.length).map((mix, i) =>
+                        '<div class="discover-mix-card discover-mix-' + mix.art + '" data-mix-index="' + i + '">' +
+                        '<div class="mix-card-info"><h3>' + mix.title + '</h3><p>' + mix.desc + '</p></div>' +
+                        '<button type="button" class="mix-play-btn" data-play-mix="' + i + '" aria-label="Play ' + mix.title + '">▶</button>' +
+                        '</div>'
+                    ).join("") + '</div>' +
+                    '<div class="section-heading" style="margin-top: 28px;"><h3>Recommended for today</h3><p class="section-subtitle">Based on your recent listening habits</p></div>' +
+                    '<div class="search-list recommendations-list">' +
+                    unique.slice(0, 20).map(t => {
+                        const id = t.id || t.track_id;
+                        const title = t.title || t.name || "Song";
+                        const artist = t.artist || (t.artists && t.artists[0]?.name) || "Artist";
+                        const cover = t.cover || t.image || (t.images && t.images[0]?.url) || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' fill='%23282828'/%3E%3C/svg%3E";
+                        return '<div class="search-row-wrap"><button type="button" class="search-row" data-rec-track="' + id + '">' +
+                            '<img src="' + cover + '" alt="" loading="lazy">' +
+                            '<span class="meta"><span class="name">' + title + '</span><span class="desc">' + artist + '</span></span>' +
+                            '<span class="type-pill">Song</span></button>' +
+                            '<button type="button" class="search-item-menu" data-rec-menu="' + id + '">•••</button></div>';
+                    }).join("") + '</div>';
+
+                container.innerHTML = html;
+
+                container.querySelectorAll("[data-rec-track]").forEach(btn => {
+                    btn.addEventListener("click", () => {
+                        const track = unique.find(t => String(t.id || t.track_id) === btn.dataset.recTrack);
+                        if (track) {
+                            window.dispatchEvent(new CustomEvent("makplay:recommendation-play", {
+                                detail: { track, sourceTitle: "Made for you" }
+                            }));
+                        }
+                    });
+                });
+
+                container.querySelectorAll("[data-play-mix]").forEach(btn => {
+                    btn.addEventListener("click", () => {
+                        const mix = mixes[Number(btn.dataset.playMix)];
+                        if (mix && mix.tracks.length) {
+                            window.dispatchEvent(new CustomEvent("makplay:recommendation-play-collection", {
+                                detail: { tracks: mix.tracks, sourceTitle: mix.title }
+                            }));
+                        }
+                    });
+                });
+            }
+        };
+    </script>
+    <!-- Download license -->
+    <div id="licenseActivationModal" class="license-modal-backdrop view-hidden" role="dialog" aria-modal="true" aria-labelledby="licenseModalTitle">
+        <div class="license-modal-card">
+            <div class="license-modal-header">
+                <div class="license-modal-icon-wrap">
+                    <svg viewBox="0 0 512 512" width="60" height="60" class="license-modal-icon" aria-hidden="true">
+                        <rect width="512" height="512" rx="128" fill="#141414" />
+                        <circle cx="256" cy="256" r="210" stroke="#1db954" stroke-opacity="0.3" stroke-width="6" fill="none" />
+                        <path d="M145 155 C 205 195, 307 195, 367 155" fill="none" stroke="#1ed760" stroke-width="28" stroke-linecap="round" />
+                        <path d="M170 210 C 218 245, 294 245, 342 210" fill="none" stroke="#1ed760" stroke-width="26" stroke-linecap="round" />
+                        <path d="M195 265 C 230 292, 282 292, 317 265" fill="none" stroke="#1ed760" stroke-width="24" stroke-linecap="round" />
+                        <path d="M256 270 L256 345" stroke="#1ed760" stroke-width="22" stroke-linecap="round" />
+                        <path d="M224 320 L256 352 L288 320" fill="none" stroke="#1ed760" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" />
+                        <path d="M175 375 L175 410 L337 410 L337 375" fill="none" stroke="#1ed760" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                </div>
+                <h3 id="licenseModalTitle" class="license-modal-title">Download license</h3>
+                <p id="licenseModalStatus" class="license-modal-subtitle">Activate your annual license to download songs and queues.</p>
+                <p class="license-price"><strong>US$6 per year</strong> · SPEI or PayPal</p>
+            </div>
+
+            <div class="license-device-box">
+                <span class="license-box-label">YOUR UNIQUE ID (UUID):</span>
+                <div class="license-uuid-row">
+                    <span id="deviceUuidDisplay" class="license-uuid-code">Loading UUID…</span>
+                    <button type="button" id="copyUuidBtn" class="license-btn-copy" title="Copy UUID">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                            <path d="M16 1H4C2.9 1 2 1.9 2 3v14h2V3h12V1zm3 4H8C6.9 5 6 5.9 6 7v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/>
+                        </svg>
+                        <span id="copyUuidBtnText">Copy UUID</span>
+                    </button>
+                </div>
+                <p class="license-copy-instruction">Contact the developer for a license and payment details.</p>
+            </div>
+
+            <div class="license-contact-row">
+                <a href="https://t.me/lt64x" target="_blank" rel="noopener noreferrer" id="licenseTelegramLink" class="license-telegram-btn">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.74-.55 2.92-1.27 4.86-2.11 5.83-2.52 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/>
+                    </svg>
+                    <span>Request a license on Telegram</span>
+                </a>
+            </div>
+
+            <div class="license-divider">
+                <span>OR ENTER YOUR LICENSE KEY</span>
+            </div>
+
+            <div class="license-input-box">
+                <label for="licenseKeyInput" class="license-box-label">ENTER YOUR LICENSE KEY:</label>
+                <div class="license-input-wrapper">
+                    <input type="text" id="licenseKeyInput" class="license-input-field" placeholder="Paste your license key here (SPF1-...)" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
+                </div>
+                <div id="licenseFeedbackMessage" class="license-feedback view-hidden" role="status"></div>
+                <button type="button" id="submitLicenseBtn" class="license-btn-activate">
+                    <span>Activate downloads</span>
+                </button>
+            </div>
+            <button type="button" id="closeLicenseModal" class="startup-btn-close">Close</button>
+        </div>
+    </div>
+
+    <!-- Modal Flotante Discreto de Versión y Developer al Inicio -->
+    <div id="startupVersionModal" class="startup-modal-backdrop view-hidden" role="dialog" aria-modal="true" aria-labelledby="startupModalTitle">
+        <div class="startup-modal-card">
+            <div class="startup-modal-icon-wrap">
+                <svg viewBox="0 0 512 512" width="56" height="56" class="startup-modal-icon" aria-hidden="true">
+                    <rect width="512" height="512" rx="128" fill="#141414" />
+                    <circle cx="256" cy="256" r="210" stroke="#1db954" stroke-opacity="0.3" stroke-width="6" fill="none" />
+                    <path d="M145 155 C 205 195, 307 195, 367 155" fill="none" stroke="#1ed760" stroke-width="28" stroke-linecap="round" />
+                    <path d="M170 210 C 218 245, 294 245, 342 210" fill="none" stroke="#1ed760" stroke-width="26" stroke-linecap="round" />
+                    <path d="M195 265 C 230 292, 282 292, 317 265" fill="none" stroke="#1ed760" stroke-width="24" stroke-linecap="round" />
+                    <path d="M256 270 L256 345" stroke="#1ed760" stroke-width="22" stroke-linecap="round" />
+                    <path d="M224 320 L256 352 L288 320" fill="none" stroke="#1ed760" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" />
+                    <path d="M175 375 L175 410 L337 410 L337 375" fill="none" stroke="#1ed760" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+            </div>
+            <h3 id="startupModalTitle" class="startup-modal-title">Spotifly</h3>
+            <span class="startup-modal-version">Spotifly v1.4.5 • <span id="startupModalYear">2026</span></span>
+            <div class="startup-modal-devs">
+                <div class="startup-modal-dev-line">
+                    <span class="modal-dev-tag">Developer:</span>
+                    <strong class="modal-dev-name">By. MrDeep</strong>
+                </div>
+                <div class="startup-modal-dev-line">
+                    <span class="modal-dev-tag">Co-developer:</span>
+                    <strong class="modal-dev-name">By. Rh3N</strong>
+                </div>
+            </div>
+            <div class="startup-modal-buttons">
+                <a href="https://t.me/lt64x" target="_blank" rel="noopener noreferrer" id="startupTelegramLink" class="startup-btn-telegram">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+                        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.74-.55 2.92-1.27 4.86-2.11 5.83-2.52 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/>
+                    </svg>
+                    <span>Telegram @lt64x</span>
+                </a>
+                <button type="button" id="closeStartupModal" class="startup-btn-close">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="updateModal" class="startup-modal-backdrop view-hidden" role="dialog" aria-modal="true" aria-labelledby="updateTitle">
+        <div class="startup-modal-card update-modal-card">
+            <h3 id="updateTitle" class="startup-modal-title">Updates</h3>
+            <p id="updateStatus" class="settings-note" role="status"></p>
+            <p id="updateNotes" class="update-release-notes" tabindex="0" hidden></p>
+            <progress id="updateProgress" aria-label="Download progress" max="100" hidden></progress>
+            <div class="startup-modal-buttons">
+                <button type="button" id="updateAction" class="btn-primary" hidden></button>
+                <button type="button" id="closeUpdateModal" class="startup-btn-close">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Script de la Aplicación -->
+    <script src="assets/license-config.js"></script>
+    <script src="downloads.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>

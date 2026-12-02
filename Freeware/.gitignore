@@ -1,0 +1,12 @@
+.build/
+.license-salt
+assets/license-config.js
+node_modules/
+www/
+android/.gradle/
+android/.idea/
+android/build/
+android/local.properties
+android/app/build/
+android/app/src/main/assets/
+*.apk
