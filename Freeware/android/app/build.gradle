@@ -12,8 +12,8 @@ android {
         applicationId 'com.mrdeep.app.freeware'
         minSdk 24
         targetSdk 36
-        versionCode 10
-        versionName '1.4.5'
+        versionCode 12
+        versionName '1.4.7'
         buildConfigField 'String', 'DOWNLOAD_LICENSE_SALT', groovy.json.JsonOutput.toJson(downloadLicenseSalt)
     }
 

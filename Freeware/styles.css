@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Spotifly - Spotify Dark Mode High-Fidelity Design System
+   Spotifly Dark Mode
    Matches app.js dynamic markup and index.html structure
    ========================================================================== */
 
@@ -2207,6 +2207,20 @@ body.modal-open {
     cursor: grab;
 }
 
+.queue-track {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    color: inherit;
+    background: transparent;
+    text-align: start;
+    cursor: pointer;
+}
+
 .queue-play {
     position: relative;
     width: 44px;
@@ -2239,7 +2253,7 @@ body.modal-open {
     transition: opacity 0.15s ease;
 }
 
-.queue-play:hover .queue-playing-mark, .queue-row.is-current .queue-playing-mark {
+.queue-track:hover .queue-playing-mark, .queue-track:focus-visible .queue-playing-mark, .queue-row.is-current .queue-playing-mark {
     opacity: 1;
 }
 
@@ -3518,7 +3532,7 @@ body.modal-open {
     margin-top: 2px;
 }
 
-/* Remote Playlist & Album Detail Views (Spotify Catalog Detail) */
+/* Remote Playlist & Album Detail Views */
 .remote-playlist-hero {
     display: flex;
     align-items: center;
@@ -3939,7 +3953,7 @@ body.modal-open {
 }
 
 /* ==========================================================================
-   SPOTIFY-STYLE ARTIST VIEW (HERO, ACTIONS, POPULAR, DISCOGRAPHY, FEATURING)
+   ARTIST VIEW (HERO, ACTIONS, POPULAR, DISCOGRAPHY, FEATURING)
    ========================================================================== */
 
 .catalog-artist-detail {
@@ -3988,20 +4002,6 @@ body.modal-open {
     flex-direction: column;
     gap: 8px;
     max-width: 100%;
-}
-
-.artist-verified-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.88rem;
-    font-weight: 600;
-    color: #ffffff;
-    letter-spacing: -0.01em;
-}
-
-.artist-verified-pill svg {
-    flex-shrink: 0;
 }
 
 .artist-hero-title {
@@ -4143,8 +4143,8 @@ body.modal-open {
     text-decoration: underline;
 }
 
-/* Spotify Tracklist & Popular Rows */
-.artist-tracklist-spotify {
+/* Artist Tracklist & Popular Rows */
+.artist-tracklist {
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -6505,7 +6505,6 @@ html:has(body.home-explore-open) {
     letter-spacing: -0.055em;
 }
 
-.artist-verified-pill,
 .artist-hero-listeners {
     font-size: clamp(0.7rem, 2.9vw, 0.86rem);
 }
@@ -6569,7 +6568,7 @@ html:has(body.home-explore-open) {
     color: var(--glass-link);
 }
 
-.artist-tracklist-spotify {
+.artist-tracklist {
     gap: 4px;
 }
 

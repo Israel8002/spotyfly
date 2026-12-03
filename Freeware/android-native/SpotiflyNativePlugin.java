@@ -57,6 +57,13 @@ public class SpotiflyNativePlugin extends Plugin {
     private String title = "";
     private String artist = "";
     private String album = "";
+    private String albumArtist = "";
+    private long trackNumber;
+    private long discNumber;
+    private long totalTracks;
+    private long year;
+    private String artworkSource = "";
+    private String artworkLocalId = "";
     private Bitmap cover;
     private long duration;
 
@@ -205,29 +212,41 @@ public class SpotiflyNativePlugin extends Plugin {
     public void setMetadata(PluginCall call) {
         getBridge().executeOnMainThread(() -> {
             if (session == null) { call.resolve(); return; }
-            int version = ++artworkVersion;
-            if (artworkTask != null) artworkTask.cancel(true);
             String trackId = call.getString("trackId", "");
-            if (!mediaId.equals(trackId)) duration = 0;
+            String artwork = call.getString("artwork", "");
+            String localId = call.getString("localId", "");
+            boolean newTrack = !mediaId.equals(trackId);
+            boolean artworkChanged = newTrack || !artwork.equals(artworkSource) || !localId.equals(artworkLocalId);
+            if (newTrack) duration = 0;
             mediaId = trackId;
             title = call.getString("title", "");
             artist = call.getString("artist", "");
             album = call.getString("album", "");
-            cover = null;
-            publishMetadata();
-            String artwork = call.getString("artwork", "");
-            String localId = call.getString("localId", "");
-            if (!artwork.isEmpty() || !localId.isEmpty()) {
-                artworkTask = artworkExecutor.submit(() -> {
-                    Bitmap bitmap = readArtwork(artwork, localId);
-                    if (bitmap == null) return;
-                    getBridge().executeOnMainThread(() -> {
-                        if (session == null || version != artworkVersion) return;
-                        cover = bitmap;
-                        publishMetadata();
+            albumArtist = call.getString("albumArtist", "");
+            trackNumber = call.getData().optLong("trackNumber");
+            discNumber = call.getData().optLong("discNumber");
+            totalTracks = call.getData().optLong("totalTracks");
+            year = call.getData().optLong("year");
+            if (artworkChanged) {
+                artworkSource = artwork;
+                artworkLocalId = localId;
+                if (newTrack || (artwork.isEmpty() && localId.isEmpty())) cover = null;
+                int version = ++artworkVersion;
+                if (artworkTask != null) artworkTask.cancel(true);
+                artworkTask = null;
+                if (!artwork.isEmpty() || !localId.isEmpty()) {
+                    artworkTask = artworkExecutor.submit(() -> {
+                        Bitmap bitmap = readArtwork(artwork, localId);
+                        if (bitmap == null) return;
+                        getBridge().executeOnMainThread(() -> {
+                            if (session == null || version != artworkVersion) return;
+                            cover = bitmap;
+                            publishMetadata();
+                        });
                     });
-                });
+                }
             }
+            publishMetadata();
             call.resolve();
         });
     }
@@ -249,6 +268,11 @@ public class SpotiflyNativePlugin extends Plugin {
             .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, title)
             .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, artist)
             .putLong(MediaMetadata.METADATA_KEY_DURATION, duration);
+        if (!albumArtist.isEmpty()) metadata.putString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST, albumArtist);
+        if (trackNumber > 0) metadata.putLong(MediaMetadata.METADATA_KEY_TRACK_NUMBER, trackNumber);
+        if (discNumber > 0) metadata.putLong(MediaMetadata.METADATA_KEY_DISC_NUMBER, discNumber);
+        if (totalTracks > 0) metadata.putLong(MediaMetadata.METADATA_KEY_NUM_TRACKS, totalTracks);
+        if (year > 0) metadata.putLong(MediaMetadata.METADATA_KEY_YEAR, year);
         if (cover != null) {
             metadata.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, cover)
                 .putBitmap(MediaMetadata.METADATA_KEY_ART, cover)

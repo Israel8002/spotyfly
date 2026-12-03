@@ -47,6 +47,7 @@
             albumArtist: cleanTag(entry.albumArtist) || artist,
             discNumber: Number.parseInt(entry.disc, 10) || 0,
             trackNumber: Number.parseInt(entry.track, 10) || 0,
+            year: Number.parseInt(entry.year, 10) || 0,
             duration_ms: Number(entry.durationMs) || 0,
             cover: entry.cover || ""
         };
@@ -67,14 +68,17 @@
             } else if (header.length >= 4 && readTagString(header.subarray(0, 4)) === "fLaC") {
                 await readFlacTags(file, tags);
             }
-            if (!tags.title && /\.mp[23]$/i.test(file.name) && file.size >= 128) {
+            if (/\.mp[23]$/i.test(file.name) && file.size >= 128 &&
+                (!tags.title || !tags.artist || !tags.album || !tags.year || !tags.track)) {
                 const tail = new Uint8Array(await file.slice(-128).arrayBuffer());
                 if (readTagString(tail.subarray(0, 3)) === "TAG") {
                     const latin = new TextDecoder("windows-1252");
                     const field = (start, end) => latin.decode(tail.subarray(start, end)).split("\0")[0].trim();
-                    tags.title = field(3, 33);
+                    tags.title ||= field(3, 33);
                     tags.artist ||= field(33, 63);
                     tags.album ||= field(63, 93);
+                    tags.year ||= field(93, 97);
+                    if (tail[125] === 0 && tail[126]) tags.track ||= String(tail[126]);
                 }
             }
         } catch {
@@ -91,8 +95,8 @@
         const removeUnsync = source => source.filter((byte, index) => byte !== 0 || source[index - 1] !== 255);
         if (version < 4 && (header[5] & 0x80)) bytes = removeUnsync(bytes);
         const fields = {
-            TIT2: "title", TPE1: "artist", TALB: "album", TPE2: "albumArtist", TRCK: "track", TPOS: "disc",
-            TT2: "title", TP1: "artist", TAL: "album", TP2: "albumArtist", TRK: "track", TPA: "disc"
+            TIT2: "title", TPE1: "artist", TALB: "album", TPE2: "albumArtist", TRCK: "track", TPOS: "disc", TYER: "year", TDRC: "year",
+            TT2: "title", TP1: "artist", TAL: "album", TP2: "albumArtist", TRK: "track", TPA: "disc", TYE: "year"
         };
         const frameHeaderSize = version === 2 ? 6 : 10;
         const view = new DataView(bytes.buffer);
@@ -127,7 +131,7 @@
     }
 
     async function readFlacTags(file, tags) {
-        const fields = { title: "title", artist: "artist", album: "album", albumartist: "albumArtist", tracknumber: "track", discnumber: "disc" };
+        const fields = { title: "title", artist: "artist", album: "album", albumartist: "albumArtist", tracknumber: "track", discnumber: "disc", date: "year", year: "year" };
         for (let offset = 4; offset + 4 < file.size;) {
             const header = new DataView(await file.slice(offset, offset + 4).arrayBuffer()).getUint32(0);
             const size = header & 0xffffff;
@@ -289,7 +293,7 @@
     function render() {
         const query = normalize(get("downloadsQuery").value);
         const matching = tracks.filter(track => !query ||
-            [track.title, track.artist, track.album_name, track.albumArtist].some(value => normalize(value).includes(query)));
+            [track.title, track.artist, track.album_name, track.albumArtist, track.year || ""].some(value => normalize(value).includes(query)));
         visibleTracks = group ? matching.filter(track => fieldFor(track)[0] === group.key) : matching;
         if (mode === "albums" && group) {
             const trackOrder = track => track.trackNumber || Number.MAX_SAFE_INTEGER;
@@ -301,23 +305,30 @@
             rows = visibleTracks.slice(0, shown).map((track, index) =>
                 '<button type="button" class="downloads-row" data-downloads-track="' + index + '">' +
                 offlineArtwork(track) + '<span class="downloads-row-copy"><strong>' +
-                html(track.title) + '</strong><small>' + html(track.artist) +
-                (track.album_name === unknownAlbum ? "" : " · " + html(track.album_name)) +
+                html(track.title) + '</strong><small>' +
+                [track.artist, track.album_name === unknownAlbum ? "" : track.album_name,
+                    track.year, track.trackNumber ? "Track " + track.trackNumber : ""].filter(Boolean).map(html).join(" · ") +
                 '</small></span><span class="downloads-row-action" aria-hidden="true">' + playIcon +
                 '</span></button>');
         } else {
             const groups = new Map();
             for (const track of visibleTracks) {
                 const [key, name, subtitle] = fieldFor(track);
-                if (!groups.has(key)) groups.set(key, { key, name, subtitle, count: 0 });
-                groups.get(key).count++;
+                if (!groups.has(key)) groups.set(key, { key, name, subtitle, count: 0, cover: "", year: 0 });
+                const item = groups.get(key);
+                if (mode === "albums") {
+                    item.cover ||= track.cover;
+                    item.year ||= track.year;
+                }
+                item.count++;
             }
             rows = [...groups.values()].sort((left, right) => order.compare(left.name, right.name) || order.compare(left.subtitle, right.subtitle))
                 .map(item => '<button type="button" class="downloads-row" data-downloads-group="' + html(item.key) +
-                    '" data-downloads-name="' + html(item.name) + '"><span class="downloads-art" aria-hidden="true">' +
-                    html([...item.name][0]?.toLocaleUpperCase("en") || "♫") +
-                    '</span><span class="downloads-row-copy"><strong>' + html(item.name) + '</strong><small>' +
-                    (item.subtitle ? html(item.subtitle) + " · " : "") + songCount(item.count) +
+                    '" data-downloads-name="' + html(item.name) + '">' +
+                    (item.cover ? offlineArtwork(item) : '<span class="downloads-art" aria-hidden="true">' +
+                        html([...item.name][0]?.toLocaleUpperCase("en") || "♫") + '</span>') +
+                    '<span class="downloads-row-copy"><strong>' + html(item.name) + '</strong><small>' +
+                    [item.subtitle, item.year, songCount(item.count)].filter(Boolean).map(html).join(" · ") +
                     '</small></span><span class="downloads-row-action">' + nextIcon + '</span></button>');
         }
         get("downloadsSummary").textContent = tracks.length ? songCount(tracks.length) + " on your device" : "Music on your device";

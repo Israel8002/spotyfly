@@ -59,15 +59,57 @@ function makePictureFrame(image, mime, version) {
     return new Blob([frame, bodyPrefix, image]);
 }
 
-export async function embedMp3Cover(mp3, image) {
-    if (!image?.size) return mp3;
-    const mime = pictureMime(new Uint8Array(await image.slice(0, 12).arrayBuffer()));
-    if (mime !== "image/jpeg" && mime !== "image/png") return mp3;
+function makeTextFrame(id, value, version) {
+    const text = String(value).replace(/\0/g, "");
+    let body;
+    if (version === 4) {
+        const encoded = encoder.encode(text);
+        body = new Uint8Array(1 + encoded.length);
+        body[0] = 3;
+        body.set(encoded, 1);
+    } else {
+        body = new Uint8Array(3 + text.length * 2);
+        body.set([1, 255, 254]);
+        const view = new DataView(body.buffer);
+        for (let index = 0; index < text.length; index++) {
+            view.setUint16(3 + index * 2, text.charCodeAt(index), true);
+        }
+    }
+    const header = new Uint8Array(version === 2 ? 6 : 10);
+    header.set(encoder.encode(id));
+    if (version === 2) {
+        header[3] = body.length >>> 16;
+        header[4] = body.length >>> 8;
+        header[5] = body.length;
+    } else if (version === 4) {
+        writeSynchsafe(header, 4, body.length);
+    } else {
+        new DataView(header.buffer).setUint32(4, body.length);
+    }
+    return new Blob([header, body]);
+}
+
+export async function embedMp3Metadata(mp3, metadata = {}, image = null) {
+    const mime = image?.size ? pictureMime(new Uint8Array(await image.slice(0, 12).arrayBuffer())) : "";
+    const supportedCover = mime === "image/jpeg" || mime === "image/png";
     const existingHeader = new Uint8Array(await mp3.slice(0, 10).arrayBuffer());
     const hasTag = existingHeader.length === 10 && ascii.decode(existingHeader.subarray(0, 3)) === "ID3";
     const version = hasTag ? existingHeader[3] : 3;
+    const fields = [
+        ["TT2", "TIT2", metadata.title],
+        ["TP1", "TPE1", metadata.artist],
+        ["TAL", "TALB", metadata.album],
+        ["TP2", "TPE2", metadata.albumArtist],
+        ["TRK", "TRCK", metadata.trackNumber],
+        ["TPA", "TPOS", metadata.discNumber],
+        ["TYE", version === 4 ? "TDRC" : "TYER", metadata.year]
+    ];
+    const replacements = new Map(fields.filter(([, , value]) => value)
+        .map(([shortId, longId, value]) => [version === 2 ? shortId : longId, value]));
+    if (!supportedCover && !replacements.size) return mp3;
     let audioOffset = 0;
-    let frames = new Uint8Array();
+    let hasFrontCover = false;
+    const frames = [];
     if (hasTag) {
         // Preserve tagged files whose headers require CRC, footer or global unsynchronization handling.
         if (version < 2 || version > 4 || existingHeader[5] !== 0) return mp3;
@@ -87,18 +129,22 @@ export async function embedMp3Cover(mp3, image) {
             const start = offset + headerSize;
             const end = start + length;
             if (end > bytes.length) return mp3;
-            if (id === "APIC" || id === "PIC") {
+            if (supportedCover && (id === "APIC" || id === "PIC")) {
                 const picture = readPictureFrame(bytes.subarray(start, end), version);
-                if (picture?.type === 3) return mp3;
+                if (picture?.type === 3) hasFrontCover = true;
             }
+            if (!replacements.has(id)) frames.push(bytes.subarray(offset, end));
             offset = end;
         }
         if (bytes.subarray(offset).some(byte => byte !== 0)) return mp3;
-        frames = bytes.subarray(0, offset);
     }
 
-    const cover = makePictureFrame(image, mime, version);
+    const newFrames = [...replacements].map(([id, value]) => makeTextFrame(id, value, version));
+    if (supportedCover && !hasFrontCover) newFrames.unshift(makePictureFrame(image, mime, version));
+    if (!newFrames.length) return mp3;
+    const tag = new Blob([...newFrames, ...frames]);
+    if (tag.size > maxTagSize) return mp3;
     const header = Uint8Array.of(73, 68, 51, version, 0, 0, 0, 0, 0, 0);
-    writeSynchsafe(header, 6, cover.size + frames.length);
-    return new Blob([header, cover, frames, mp3.slice(audioOffset)], { type: "audio/mpeg" });
+    writeSynchsafe(header, 6, tag.size);
+    return new Blob([header, tag, mp3.slice(audioOffset)], { type: "audio/mpeg" });
 }

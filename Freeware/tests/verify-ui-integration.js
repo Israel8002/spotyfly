@@ -11,7 +11,7 @@ const app = fs.readFileSync('app.js', 'utf8');
 const brandButton = html.match(/<button\b[^>]*\bid="brandButton"[^>]*>[\s\S]*?<\/button>/)?.[0];
 assert(brandButton && !brandButton.includes('Spotifly</span>'), 'No duplicate Spotifly text span inside brandButton');
 assert(html.includes('<h1 id="homeGreeting" class="home-greeting">Spotifly</h1>'), 'Spotifly heading present');
-console.log('  ✓ Header brand contract verified: single Spotifly title with Spotify logo');
+console.log('  ✓ Header brand contract verified: single Spotifly title with app logo');
 
 // 2. Verify all 5 views exist
 const views = ['homeView', 'recommendationsView', 'searchView', 'libraryView', 'settingsView'];
@@ -74,10 +74,10 @@ console.log('  ✓ Player buttons (#miniAddPlaylist, #fullAddPlaylist, #fullLyri
 // 8. Verify Artist page layout & CSS contract (Photos 2 & 3)
 const artistClasses = [
     'catalog-artist-detail', 'catalog-artist-hero', 'artist-hero-backdrop', 'artist-hero-gradient',
-    'artist-verified-pill', 'artist-hero-title', 'artist-hero-listeners',
+    'artist-hero-title', 'artist-hero-listeners',
     'artist-actions-bar', 'artist-play-big-btn', 'artist-action-circle-btn', 'artist-follow-pill-btn',
     'artist-section-container', 'artist-section-title', 'section-title-row', 'section-more-link',
-    'artist-tracklist-spotify', 'explicit-tag', 'track-plays-count', 'track-duration-pill', 'show-more-popular-btn',
+    'artist-tracklist', 'explicit-tag', 'track-plays-count', 'track-duration-pill', 'show-more-popular-btn',
     'discography-chips-bar', 'discography-chip',
     'catalog-artist-release-strip', 'catalog-artist-release', 'catalog-release-art-wrap',
     'catalog-release-title', 'catalog-release-meta'
@@ -85,7 +85,7 @@ const artistClasses = [
 for (const cls of artistClasses) {
     assert(css.includes('.' + cls), `CSS class .${cls} defined in styles.css`);
 }
-console.log(`  ✓ All ${artistClasses.length} Spotify-style Artist classes are styled in styles.css`);
+console.log(`  ✓ All ${artistClasses.length} artist view classes are styled in styles.css`);
 
 // 9. Verify compact discography sizing (strictly prevented from rendering giant covers)
 assert(css.includes('.catalog-artist-release') && css.includes('148px'), '.catalog-artist-release has compact 148px width');
@@ -100,7 +100,7 @@ assert(app.includes('data-discography-filter'), 'data-discography-filter handled
 assert(app.includes('__create_new__'), '__create_new__ playlist creation handled in app.js');
 console.log('  ✓ app.js Artist layout, discography filter, and playlist creation handlers verified');
 
-// 11. Verify Spotify-style Swipe-Down to Minimize & Separated Sub-Sheets
+// 11. Verify Swipe-Down to Minimize & Separated Sub-Sheets
 assert(html.includes('id="playerDragHandle"'), 'playerDragHandle exists in index.html');
 assert(app.includes('initPlayerSwipeToMinimize'), 'initPlayerSwipeToMinimize defined in app.js');
 assert(app.includes('openPlayerSubSheet'), 'openPlayerSubSheet defined in app.js');

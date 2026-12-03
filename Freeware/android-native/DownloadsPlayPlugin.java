@@ -269,7 +269,7 @@ public class DownloadsPlayPlugin extends Plugin {
     private boolean scanAudioIndex(Map<String, Track> found, Set<Uri> mediaUris) {
         Uri collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
         String[] columns = { "_id", "_display_name", "_data", "_size", "mime_type", "title",
-            "artist", "album", "album_artist", "duration", "track", "is_music" };
+            "artist", "album", "album_artist", "duration", "track", "is_music", "year" };
         try (Cursor cursor = resolver.query(collection, columns, null, null, null)) {
             while (cursor != null && cursor.moveToNext()) {
                 String name = cursor.getString(1);
@@ -283,7 +283,8 @@ public class DownloadsPlayPlugin extends Plugin {
                 int number = cursor.getInt(10);
                 track.data.put("title", cursor.getString(5)).put("artist", cursor.getString(6))
                     .put("album", cursor.getString(7)).put("albumArtist", cursor.getString(8))
-                    .put("durationMs", cursor.getLong(9)).put("track", number % 1000).put("disc", number / 1000);
+                    .put("durationMs", cursor.getLong(9)).put("track", number % 1000).put("disc", number / 1000)
+                    .put("year", cursor.getInt(12));
                 found.putIfAbsent(key, track);
                 mediaUris.add(uri);
             }
@@ -433,7 +434,8 @@ public class DownloadsPlayPlugin extends Plugin {
                 .put("album", metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM))
                 .put("albumArtist", metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST))
                 .put("track", metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER))
-                .put("disc", metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER));
+                .put("disc", metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER))
+                .put("year", metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR));
             found.put(key, track);
         } catch (RuntimeException ignored) {
             // A provider or format can be playable in the WebView without Android tag support.

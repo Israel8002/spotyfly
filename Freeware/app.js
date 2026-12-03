@@ -713,6 +713,22 @@
         return isHiddenTrackId(idOf(track));
     }
 
+    function trackMetadataOf(track) {
+        const year = [track?.album?.release_date, track?.release_date, track?.releaseDate, track?.year]
+            .map(value => String(value ?? "").match(/^([1-9]\d{3})(?:$|[-/])/))
+            .find(Boolean);
+        return {
+            title: titleOf(track),
+            artist: artistOf(track) || "Unknown artist",
+            album: track?.album?.name || track?.album?.title || track?.album_name || "",
+            albumArtist: (Array.isArray(track?.album?.artists) ? artistOf({ artists: track.album.artists }) : "") || track?.albumArtist || "",
+            trackNumber: Number.parseInt(track?.track_number || track?.trackNumber, 10) || 0,
+            discNumber: Number.parseInt(track?.disc_number || track?.discNumber, 10) || 0,
+            totalTracks: Number.parseInt(track?.album?.total_tracks || track?.totalTracks, 10) || 0,
+            year: Number(year?.[1]) || 0
+        };
+    }
+
     function normalizeTrack(track) {
         if (!track) return null;
         if (isLocalDownload(track)) return track;
@@ -742,6 +758,7 @@
         const spotifyId = spotifyTrackIdOf(normalized);
         if (!normalized || !spotifyId) return null;
         const artwork = artworkPairOf(normalized);
+        const metadata = trackMetadataOf(normalized);
         return {
             id: spotifyId,
             spotify_id: spotifyId,
@@ -751,8 +768,92 @@
             artist: artistOf(normalized),
             cover: artwork.cover,
             preview_cover: artwork.preview_cover,
-            album_name: normalized.album_name || normalized.album?.name || ""
+            album_name: metadata.album,
+            album_id: normalized.album?.id || normalized.album_id || "",
+            albumArtist: metadata.albumArtist,
+            trackNumber: metadata.trackNumber,
+            discNumber: metadata.discNumber,
+            totalTracks: metadata.totalTracks,
+            year: metadata.year,
+            duration_ms: normalized.duration_ms
         };
+    }
+
+    const catalogMetadataRequests = new Map();
+
+    function catalogMetadataRequest(key, load) {
+        if (catalogMetadataRequests.has(key)) return catalogMetadataRequests.get(key);
+        const request = load().catch(() => {
+            if (catalogMetadataRequests.get(key) === request) catalogMetadataRequests.delete(key);
+            return null;
+        });
+        catalogMetadataRequests.set(key, request);
+        if (catalogMetadataRequests.size > 150) catalogMetadataRequests.delete(catalogMetadataRequests.keys().next().value);
+        return request;
+    }
+
+    function fetchTrackDetails(trackId) {
+        return catalogMetadataRequest("track:" + trackId, async () => {
+            const data = await api("/getTrack?track_id=" + encodeURIComponent(trackId), { timeout: 9000 });
+            const track = data?.track || data?.data?.track || data?.data || data;
+            if (!track || typeof track !== "object" || !(track.name || track.title || track.album || track.images) ||
+                (spotifyTrackIdOf(track) && spotifyTrackIdOf(track) !== trackId)) {
+                throw new Error("Track details are unavailable.");
+            }
+            return track;
+        });
+    }
+
+    async function enrichTrackMetadata(track) {
+        const id = spotifyTrackIdOf(track);
+        if (!id) return track;
+        const needsAlbum = candidate => {
+            const metadata = trackMetadataOf(candidate);
+            return !metadata.album || !metadata.year || coverOf(candidate) === placeholderCover;
+        };
+        const metadata = trackMetadataOf(track);
+        if (metadata.title !== "Unknown song" && metadata.artist !== "Unknown artist" &&
+            metadata.trackNumber && !needsAlbum(track)) return track;
+
+        const details = await fetchTrackDetails(id);
+        const originalAlbum = track.album;
+        let album = {
+            ...originalAlbum, ...details?.album,
+            name: details?.album?.name || originalAlbum?.name,
+            release_date: details?.album?.release_date || originalAlbum?.release_date,
+            images: details?.album?.images?.length ? details.album.images : originalAlbum?.images
+        };
+        let result = details ? normalizeTrack({
+            ...track, ...details, id,
+            title: details.title || details.name || metadata.title,
+            artist: details.artist || (details.artists?.length ? artistOf(details) : metadata.artist),
+            album
+        }) || track : track;
+        const albumId = canonicalSpotifyId(album.id || result.album_id || result.albumId, "album");
+        if (albumId && needsAlbum(result)) {
+            const data = await catalogMetadataRequest("album:" + albumId, () => fetchAlbumDetails(albumId, { limit: 1 }));
+            const albumDetails = data?.album || data?.data?.album || data?.data || data;
+            if (albumDetails) {
+                album = { ...album, ...albumDetails };
+                const { id, name, title, images, artists, release_date, total_tracks } = album;
+                result = normalizeTrack({ ...result, album: { id, name, title, images, artists, release_date, total_tracks } });
+            }
+        }
+        return result;
+    }
+
+    function updateCurrentTrackMetadata(track, requestId) {
+        void enrichTrackMetadata(track).then(enriched => {
+            const id = idOf(track);
+            if (enriched === track || state.playbackRequestId !== requestId || idOf(state.current) !== id) return;
+            state.current = enriched;
+            state.queue = state.queue.map(item => idOf(item) === id ? enriched : item);
+            state.recent = state.recent.map(item => idOf(item) === id ? enriched : item);
+            save();
+            updateMediaSession();
+            renderMini();
+            renderFull({ includeQueue: false });
+        }).catch(error => console.debug("Could not update track metadata:", error));
     }
 
     function uniqueTracks(items) {
@@ -854,7 +955,7 @@
     async function getRecommendations(seedIds, signal) {
         const ids = [...new Set((seedIds || []).map(value => canonicalSpotifyTrackId(value)).filter(id => id && !isHiddenTrackId(id)))].slice(0, 12);
         if (!ids.length) {
-            console.warn("Recommendations skipped: no canonical Spotify track ID was supplied.");
+            console.warn("Recommendations skipped: no valid catalog track ID was supplied.");
             return [];
         }
 
@@ -883,13 +984,13 @@
 
         try {
             const data = await api("/recommendations?q=" + encodeURIComponent(ids.join(",")), { signal, timeout: 15000 });
-            if (!Array.isArray(data?.tracks)) throw new Error("The Spotify catalog fallback returned an unexpected response.");
+            if (!Array.isArray(data?.tracks)) throw new Error("The catalog fallback returned an unexpected response.");
             const tracks = uniqueTracks(data.tracks).filter(track => {
                 const spotifyId = spotifyTrackIdOf(track);
                 return spotifyId && !ids.includes(spotifyId) && !isHiddenTrack(track);
             });
             if (tracks.length) return tracks;
-            console.warn("Spotify catalog fallback returned no recommendations.", primaryError);
+            console.warn("Catalog fallback returned no recommendations.", primaryError);
             return [];
         } catch (fallbackError) {
             if (signal?.aborted) throw fallbackError;
@@ -3080,6 +3181,19 @@
         return uniqueTracks([...direct, ...nested, ...topTracks, ...items].map(normalizeTrack).filter(Boolean));
     }
 
+    function catalogAlbumTrack(track, album, title, artwork) {
+        return normalizeTrack({
+            ...track,
+            album: {
+                ...track.album, id: album.id, name: title, images: album.images || track.album?.images,
+                artists: album.artists || track.album?.artists,
+                release_date: album.release_date || track.album?.release_date,
+                total_tracks: album.total_tracks ?? album.tracks?.total ?? track.album?.total_tracks
+            },
+            album_name: title, cover: artwork, preview_cover: artwork
+        });
+    }
+
     function renderCatalogEntityTrack(track, index, isArtist = false) {
         const id = String(idOf(track));
         const current = id === String(idOf(state.current));
@@ -3315,15 +3429,11 @@
             const rows = browse.tracks.map((track, index) => renderCatalogEntityTrack(track, index, true)).join("");
 
             return '<section class="catalog-entity-detail glass-panel library-enter catalog-artist-detail" aria-label="' + esc(title) + ' artist">' +
-                '<div class="search-detail-nav"><button type="button" class="search-detail-back" data-catalog-back>‹ <span>Back</span></button><span class="remote-playlist-mark"><span></span> SPOTIFY ARTIST</span></div>' +
+                '<div class="search-detail-nav"><button type="button" class="search-detail-back" data-catalog-back>‹ <span>Back</span></button><span class="remote-playlist-mark"><span></span> ARTIST</span></div>' +
                 '<div class="catalog-artist-hero">' +
                     '<img class="artist-hero-backdrop" data-artist-cover alt="" loading="eager">' +
                     '<div class="artist-hero-gradient"></div>' +
                     '<div class="artist-hero-content">' +
-                        '<div class="artist-verified-pill">' +
-                            '<svg viewBox="0 0 24 24" width="20" height="20" fill="#3d91f4" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>' +
-                            '<span>Verificado por Spotify</span>' +
-                        '</div>' +
                         '<h1 class="artist-hero-title">' + esc(title) + '</h1>' +
                         '<div class="artist-hero-listeners">' + esc(listenersText) + '</div>' +
                     '</div>' +
@@ -3342,7 +3452,7 @@
                 '</div>' +
                 '<div class="artist-section-container artist-popular-section">' +
                     '<h2 class="artist-section-title">Popular</h2>' +
-                    '<div class="artist-tracklist-spotify" data-catalog-rows>' + rows + '</div>' +
+                    '<div class="artist-tracklist" data-catalog-rows>' + rows + '</div>' +
                     '<button type="button" class="show-more-popular-btn" data-toggle-popular' + (browse.tracks.length > 5 ? '' : ' hidden') + '>See more</button>' +
                     '<div class="remote-playlist-empty-loading" data-catalog-initial ' + (browse.loading || browse.tracks.length ? 'hidden' : '') + '><span class="remote-page-spinner" aria-hidden="true"></span><span>Loading popular songs…</span></div>' +
                     '<div class="catalog-entity-empty" data-catalog-empty hidden>No songs found for this artist.</div>' +
@@ -3368,7 +3478,7 @@
         const releases = catalogEntityReleases(item);
         const rows = browse.tracks.map((track, index) => renderCatalogEntityTrack(track, index, false)).join("");
         return '<section class="catalog-entity-detail glass-panel library-enter catalog-album-detail" aria-label="' + esc(title) + ' ' + esc(type.toLowerCase()) + '">' +
-            '<div class="search-detail-nav"><button type="button" class="search-detail-back" data-catalog-back>‹ <span>Back</span></button><span class="remote-playlist-mark"><span></span> SPOTIFY ' + esc(type.toUpperCase()) + '</span></div>' +
+            '<div class="search-detail-nav"><button type="button" class="search-detail-back" data-catalog-back>‹ <span>Back</span></button><span class="remote-playlist-mark"><span></span> ' + esc(type.toUpperCase()) + '</span></div>' +
             '<div class="catalog-entity-hero catalog-entity-hero-stacked">' +
             '<div class="catalog-entity-art-wrap"><img class="catalog-entity-art" src="' + esc(catalogEntityCover(item) || coverOf(item) || placeholderCover) + '" alt="" loading="eager" onerror="this.onerror=null;this.src=\'' + esc(placeholderCover) + '\'"><span class="remote-cover-sheen"></span></div>' +
             '<div class="catalog-entity-copy"><span class="remote-playlist-kicker">ALBUM</span><h2>' + esc(title) + '</h2>' +
@@ -3549,8 +3659,9 @@
             try {
                 let fresh = [];
                 if (browse.type === "Album") {
-                    const data = await fetchAlbumDetails(browse.item?.id || browse.item?.album_id || "", { limit: CATALOG_ENTITY_PAGE_SIZE, offset });
+                    const response = await fetchAlbumDetails(browse.item?.id || browse.item?.album_id || "", { limit: CATALOG_ENTITY_PAGE_SIZE, offset });
                     if (requestId !== catalogEntityBrowse.requestId) return false;
+                    const data = response?.album ? { ...response, ...response.album, tracks: response.album.tracks ?? response.tracks } : response;
                     const albumTracks = catalogSongCandidates(data);
                     const albumMeta = {
                         ...browse.item,
@@ -3568,13 +3679,7 @@
                         if (heading && !$("searchResults").querySelector(".catalog-artist-releases")) heading.insertAdjacentHTML("beforebegin", releaseMarkup);
                     }
                     const albumCover = catalogEntityCover(data) || catalogEntityCover(albumMeta) || coverOf(albumMeta) || placeholderCover;
-                    fresh = albumTracks.map(track => normalizeTrack({
-                        ...track,
-                        album: { ...(track.album || {}), id: albumMeta.id, name: data?.name || browse.title, images: data?.images || albumMeta.images },
-                        album_name: data?.name || browse.title,
-                        cover: albumCover,
-                        preview_cover: data?.images?.[1]?.url || albumCover
-                    })).filter(Boolean);
+                    fresh = albumTracks.map(track => catalogAlbumTrack(track, albumMeta, data?.name || browse.title, albumCover)).filter(Boolean);
                     browse.total = Number(data?.tracks?.total ?? data?.total_tracks ?? browse.total ?? fresh.length) || fresh.length;
                     browse.offset = offset + albumTracks.length;
                     browse.hasMore = Boolean(data?.tracks?.next) || browse.offset < browse.total;
@@ -4035,7 +4140,7 @@
             if (!canonicalId) {
                 setView("searchView", { preserveAddressBarRoute: fromAddressBar });
                 $("searchInput").value = "";
-                $("searchResults").innerHTML = '<div class="empty-state">This link does not contain a valid Spotify ' + esc(type) + ' ID. Open the item from Spotify-backed Search to create a canonical link.</div>';
+                $("searchResults").innerHTML = '<div class="empty-state">This link does not contain a valid ' + esc(type) + ' ID. Open the item from Search to get its link.</div>';
                 return false;
             }
             id = canonicalId;
@@ -4153,8 +4258,8 @@
                     spotify_id: id,
                     audio_id: id,
                     uri: "spotify:track:" + id,
-                    title: "Spotify track",
-                    name: "Spotify track",
+                    title: "Unknown song",
+                    name: "Unknown song",
                     artist: "",
                     cover: "",
                     preview_cover: ""
@@ -4163,7 +4268,7 @@
             item = normalizeTrack(item);
             if (!item) {
                 setView("searchView", { preserveAddressBarRoute: fromAddressBar });
-                $("searchResults").innerHTML = '<div class="empty-state">This track does not contain a canonical Spotify ID.</div>';
+                $("searchResults").innerHTML = '<div class="empty-state">This track does not contain a valid catalog ID.</div>';
                 return false;
             }
             rememberSearchItem(item, titleOf(item), "Song");
@@ -4703,7 +4808,7 @@
 
     async function fetchAlbumDetails(albumId, options = {}) {
         const id = canonicalSpotifyId(albumId, "album");
-        if (!id) throw new Error("A valid Spotify album ID is required.");
+        if (!id) throw new Error("A valid album ID is required.");
         const params = new URLSearchParams({
             album_id: id,
             limit: String(options.limit ?? CATALOG_ENTITY_PAGE_SIZE),
@@ -4951,7 +5056,7 @@
             { id: "playlist-picker", icon: "♫", title: "Add to playlist", description: "Choose an existing playlist or create one" },
             { id: "save-playlist", icon: "＋", title: "Save as playlist", description: "Create a new playlist snapshot" }
         ] : config.kind === "entities" ? [
-            { id: "search-more", icon: "⌕", title: "Explore more " + (config.entityType === "artist" ? "artists" : config.entityType === "album" ? "albums" : "playlists"), description: "Search the Spotify catalog" },
+            { id: "search-more", icon: "⌕", title: "Explore more " + (config.entityType === "artist" ? "artists" : config.entityType === "album" ? "albums" : "playlists"), description: "Search the music catalog" },
             { id: "refresh", icon: "↻", title: "Refresh suggestions", description: "Load a fresh Home collection" }
         ] : [
             { id: "refresh", icon: "↻", title: "Refresh Home", description: "Refresh your discovery sections" }
@@ -5286,11 +5391,8 @@
                 if (type === "album") {
                     const albumTitle = String(raw?.name || raw?.title || title);
                     const artwork = catalogEntityCover(raw) || homeEntityImage(item) || coverOf(item) || placeholderCover;
-                    tracks = tracks.map(track => normalizeTrack({
-                        ...track,
-                        album: { ...(track.album || {}), id, name: albumTitle, images: raw?.images || item?.images || [] },
-                        album_name: albumTitle, cover: artwork, preview_cover: artwork
-                    })).filter(Boolean);
+                    const album = { ...item, ...raw, id, images: raw?.images?.length ? raw.images : item?.images };
+                    tracks = tracks.map(track => catalogAlbumTrack(track, album, albumTitle, artwork)).filter(Boolean);
                 }
                 tracks = uniqueTracks(tracks);
                 if (!tracks.length) throw new Error("No playable tracks were returned.");
@@ -6890,8 +6992,7 @@
         if (best.width >= 640 && best.height >= 640 &&
             (!best.variantCount || best.variantResolutionKnown)) return best;
         try {
-            const details = await api("/getTrack?track_id=" + encodeURIComponent(trackId), { timeout: 9000 });
-            const payload = details?.track || details?.data?.track || details?.data || details;
+            const payload = await fetchTrackDetails(trackId);
             const remoteSource = fullArtworkSourceOf(payload);
             if (remoteSource?.url) {
                 best = preferHigherResolutionArtwork(best, remoteSource);
@@ -7268,7 +7369,7 @@
                 naturalWidth: Number(cover.naturalWidth) || 0,
                 naturalHeight: Number(cover.naturalHeight) || 0
             },
-            preview_url: openingTrack.preview_url || "(not present; Spotify uses this field for MP3 audio previews)"
+            preview_url: openingTrack.preview_url || "(no preview audio available)"
         });
 
         // Upgrade the settled full-player artwork in the background. This task does not
@@ -7603,7 +7704,7 @@
         const trackId = idOf(track);
         const local = isLocalDownload(track);
         if (!track || !trackId) {
-            showToast("This track has no valid Spotify catalog ID and cannot be played.");
+            showToast("This track has no valid catalog ID and cannot be played.");
             return;
         }
 
@@ -7719,6 +7820,7 @@
         // Update title, artist, cover, URL, queue and controls immediately.
         // These are local/synchronous operations and do not await secondary work.
         commitTrackSelection(track, trackId, options, motionOrigin);
+        if (!local) updateCurrentTrackMetadata(track, requestId);
         $("miniProgress").style.width = "0%";
         $("seekSlider").max = "100";
         $("seekSlider").value = "0";
@@ -8174,6 +8276,7 @@
         if (activePlaybackAbort) activePlaybackAbort.abort();
         const controller = new AbortController();
         activePlaybackAbort = controller;
+        updateCurrentTrackMetadata(track, requestId);
 
         try {
             const streamResult = await downloadAndGetStream(track, controller.signal);
@@ -8516,9 +8619,7 @@
         const upcoming = selectedIndex >= 0
             ? queue.slice(selectedIndex + 1).filter(item => String(idOf(item)) !== currentId)
             : queue.filter(item => String(idOf(item)) !== currentId && String(idOf(item)) !== String(idOf(track)));
-        state.queue = uniqueTracks([track, ...upcoming]).slice(0, 50);
-        save();
-        renderQueue();
+        state.queue = [track, ...upcoming];
         playTrack(track, { fromQueue: true, motionOrigin });
     }
 
@@ -8594,8 +8695,8 @@
         const countLabel = allUpcoming.length + (allUpcoming.length === 1 ? " song" : " songs");
         const nowPlaying = currentTrack
             ? '<section class="queue-now-playing" aria-label="Now playing"><div class="queue-now-heading"><span class="queue-live-dot"></span><strong>NOW PLAYING</strong><span class="queue-now-state">' + (state.isBuffering && state.playbackIntent ? "Loading" : state.playbackIntent ? "Playing" : "Paused") + '</span></div>' +
-            '<div class="queue-row queue-row-current is-current"><button class="queue-play" type="button" data-queue-now-play aria-label="' + (state.playbackIntent ? "Pause " : "Resume ") + esc(titleOf(currentTrack)) + '"><img src="' + esc(coverOf(currentTrack)) + '" alt=""><span class="queue-playing-mark">' + (state.playbackIntent ? "♫" : "▶") + '</span></button>' +
-            '<span class="meta"><strong>' + esc(titleOf(currentTrack)) + '</strong><small>' + esc(artistOf(currentTrack)) + '</small></span>' +
+            '<div class="queue-row queue-row-current is-current"><button class="queue-track" type="button" data-queue-now-play aria-label="' + (state.playbackIntent ? "Pause " : "Resume ") + esc(titleOf(currentTrack)) + '"><span class="queue-play"><img src="' + esc(coverOf(currentTrack)) + '" alt=""><span class="queue-playing-mark" aria-hidden="true">' + (state.playbackIntent ? "♫" : "▶") + '</span></span>' +
+            '<span class="meta"><strong>' + esc(titleOf(currentTrack)) + '</strong><small>' + esc(artistOf(currentTrack)) + '</small></span></button>' +
             (local ? "" : '<button type="button" class="track-context-menu queue-current-menu" data-track-context="' + esc(idOf(currentTrack)) + '" aria-label="Actions for ' + esc(titleOf(currentTrack)) + '" title="Track actions">•••</button>') + '</div></section>'
             : "";
         const sheetHeader = '<div class="sheet-sub-header">' +
@@ -8617,8 +8718,8 @@
             (upcoming.length ? '<div class="queue-list" aria-label="Upcoming tracks">' + upcoming.map((track, index) =>
                 '<div class="queue-row" data-queue-row="' + esc(idOf(track)) + '">' +
                 '<button class="queue-drag-handle" type="button" data-queue-drag-handle aria-label="Drag to reorder ' + esc(titleOf(track)) + '" title="Drag to reorder">⠿</button>' +
-                '<button class="queue-play" type="button" data-queue-play="' + esc(idOf(track)) + '" aria-label="Play ' + esc(titleOf(track)) + '"><img src="' + esc(coverOf(track)) + '" alt=""><span class="queue-playing-mark">▶</span></button>' +
-                '<span class="meta"><strong>' + esc(titleOf(track)) + '</strong><small>' + esc(artistOf(track)) + '</small></span>' +
+                '<button class="queue-track" type="button" data-queue-play="' + esc(idOf(track)) + '" aria-label="Play ' + esc(titleOf(track)) + '"><span class="queue-play"><img src="' + esc(coverOf(track)) + '" alt=""><span class="queue-playing-mark" aria-hidden="true">▶</span></span>' +
+                '<span class="meta"><strong>' + esc(titleOf(track)) + '</strong><small>' + esc(artistOf(track)) + '</small></span></button>' +
                 '<div class="queue-actions"><button type="button" data-queue-move="-1" data-queue-id="' + esc(idOf(track)) + '" aria-label="Move ' + esc(titleOf(track)) + ' up" ' + (index === 0 ? "disabled" : "") + '>↑</button>' +
                 '<button type="button" data-queue-move="1" data-queue-id="' + esc(idOf(track)) + '" aria-label="Move ' + esc(titleOf(track)) + ' down" ' + (index === allUpcoming.length - 1 ? "disabled" : "") + '>↓</button>' +
                 '<button type="button" data-queue-remove="' + esc(idOf(track)) + '" aria-label="Remove ' + esc(titleOf(track)) + ' from Up next">×</button></div></div>').join("") + '</div>' :
@@ -9241,21 +9342,23 @@
         showToast("Downloading: " + title + "…");
 
         try {
-            const coverRequest = downloadAlbumCover(track);
+            const metadataRequest = enrichTrackMetadata(track).catch(() => track);
+            const coverRequest = metadataRequest.then(downloadAlbumCover);
             const data = (await prefetchedAudio) || await getCompleteDownloadAudio(track, quality);
             if (!requireDownloadLicense()) return false;
             onSourceReady?.();
             showToast("Encoding MP3: " + title + "…");
             const { makeMp3 } = await import("./assets/mp3.js");
             let blob = await makeMp3(data, quality);
-            const cover = await coverRequest;
-            if (cover) {
-                try {
-                    const { embedMp3Cover } = await import("./assets/id3.js");
-                    blob = await embedMp3Cover(blob, cover);
-                } catch (error) {
-                    console.debug("Saving the MP3 without new artwork:", error);
-                }
+            try {
+                const { embedMp3Metadata } = await import("./assets/id3.js");
+                const [enriched, cover] = await Promise.all([metadataRequest, coverRequest]);
+                const metadata = trackMetadataOf(enriched);
+                if (metadata.title === "Unknown song") metadata.title = "";
+                if (metadata.artist === "Unknown artist") metadata.artist = "";
+                blob = await embedMp3Metadata(blob, metadata, cover);
+            } catch (error) {
+                console.debug("Could not embed the MP3 metadata:", error);
             }
             if (!requireDownloadLicense()) return false;
 
@@ -9750,7 +9853,7 @@
             '<div class="playlist-detail-nav"><button type="button" class="playlist-detail-back" data-playlist-detail-back>‹ <span>Library</span></button><span class="eyebrow">YOUR COLLECTION</span><button type="button" class="playlist-detail-more" data-playlist-detail-rename aria-label="Rename playlist" title="Rename playlist">•••</button></div>' +
             '<div class="playlist-detail-hero">' + mosaic +
             '<div class="playlist-detail-copy"><span class="playlist-detail-kicker">SPOTIFLY COLLECTION</span><h2>' + esc(playlist.name) + '</h2><p>' + esc(description) + '</p>' +
-            '<div class="playlist-detail-meta"><span>' + (remoteImported && tracks.length < displayedTotal ? tracks.length + ' of ' + displayedTotal + ' songs' : displayedTotal + (displayedTotal === 1 ? ' song' : ' songs')) + '</span><span class="playlist-detail-dot"></span><span>' + (remoteImported ? 'Saved from Spotify' : 'Saved on this device') + '</span></div>' +
+            '<div class="playlist-detail-meta"><span>' + (remoteImported && tracks.length < displayedTotal ? tracks.length + ' of ' + displayedTotal + ' songs' : displayedTotal + (displayedTotal === 1 ? ' song' : ' songs')) + '</span><span class="playlist-detail-dot"></span><span>' + (remoteImported ? 'Saved from the catalog' : 'Saved on this device') + '</span></div>' +
             '</div>' +
             '</div>' +
             '<div class="playlist-detail-actions">' +
@@ -10247,11 +10350,7 @@
     function updateMediaSession() {
         const track = state.current;
         const artworkUrl = track ? coverOf(track) : "";
-        const metadata = track ? {
-            title: titleOf(track),
-            artist: artistOf(track),
-            album: track.album_name || track.album?.name || "",
-        } : null;
+        const metadata = track ? trackMetadataOf(track) : null;
 
         if (androidNative) {
             const trackId = String(idOf(track) || "");
