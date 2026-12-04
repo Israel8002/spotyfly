@@ -2,18 +2,25 @@ package com.mrdeep.app;
 
 import android.Manifest;
 import android.app.PendingIntent;
+import android.app.usage.StorageStatsManager;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.os.storage.StorageManager;
 import android.provider.Settings;
 import android.util.Log;
 import com.getcapacitor.JSObject;
@@ -31,6 +38,7 @@ import java.io.InputStream;
 import java.net.URL;
 import java.net.URLConnection;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -118,6 +126,77 @@ public class SpotiflyNativePlugin extends Plugin {
         String id = deviceUuid();
         if (id.isEmpty()) call.reject("No Android device ID is available.");
         else call.resolve(new JSObject().put("uuid", id));
+    }
+
+    @PluginMethod
+    public void getCacheStorage(PluginCall call) {
+        if (Build.VERSION.SDK_INT < 26) {
+            call.resolve();
+            return;
+        }
+        try {
+            StorageStatsManager manager = getContext().getSystemService(StorageStatsManager.class);
+            if (manager == null) {
+                call.resolve();
+                return;
+            }
+            UUID volume = getContext().getApplicationInfo().storageUuid;
+            long bytes = manager.queryStatsForUid(volume == null ? StorageManager.UUID_DEFAULT : volume,
+                android.os.Process.myUid()).getCacheBytes();
+            call.resolve(new JSObject().put("bytes", bytes));
+        } catch (IOException | RuntimeException exception) {
+            call.reject("Android cache usage is unavailable.", exception);
+        }
+    }
+
+    @PluginMethod
+    public void clearWebCache(PluginCall call) {
+        getBridge().executeOnMainThread(() -> {
+            try {
+                getBridge().getWebView().clearCache(true);
+                call.resolve();
+            } catch (RuntimeException exception) {
+                call.reject("Could not clear the WebView cache.", exception);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void getNetworkStatus(PluginCall call) {
+        ConnectivityManager manager = getContext().getSystemService(ConnectivityManager.class);
+        if (manager == null) {
+            call.resolve();
+            return;
+        }
+        Network network = manager.getActiveNetwork();
+        NetworkCapabilities caps = network == null ? null : manager.getNetworkCapabilities(network);
+        String transport = caps == null ? (network == null ? "Disconnected" : "Unknown") :
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ? "VPN" :
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ? "Wi-Fi" :
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ? "Mobile data" :
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ? "Ethernet" : "Other";
+        String internet = network == null ? "Offline" : caps == null ? "Unknown" :
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) ? "Internet access verified by Android" :
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) ? "Network sign-in required" :
+            "Internet access unverified";
+        call.resolve(new JSObject().put("transport", transport).put("internet", internet));
+    }
+
+    @PluginMethod
+    public void copyNetworkDiagnostics(PluginCall call) {
+        getBridge().executeOnMainThread(() -> {
+            try {
+                ClipboardManager clipboard = getContext().getSystemService(ClipboardManager.class);
+                if (clipboard == null) {
+                    call.reject("Clipboard unavailable.");
+                    return;
+                }
+                clipboard.setPrimaryClip(ClipData.newPlainText("Spotifly network diagnostics", call.getString("text", "")));
+                call.resolve();
+            } catch (RuntimeException exception) {
+                call.reject("Could not copy the diagnostics.", exception);
+            }
+        });
     }
 
     @PluginMethod

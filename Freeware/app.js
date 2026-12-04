@@ -12,6 +12,7 @@
         : null;
     const HOME_FEED_CACHE_KEY = "home-feed:v1";
     const HOME_FEED_CACHE_VERSION = 2;
+    const PLAYER_DATA_CACHE_PREFIX = "makplay-player-cache:";
     const appStorage = window.MakPlayStorage || localStorage;
     const STORAGE = {
         recent: "makplay_recent_tracks",
@@ -590,8 +591,9 @@
 
     function artistOf(track) {
         if (track?.artist) return track.artist;
-        if (Array.isArray(track?.artists)) return track.artists.map(a => a?.name).filter(Boolean).join(", ");
-        return "Unknown artist";
+        const credits = Array.isArray(track?.artists) ? track.artists : [];
+        return credits.map(artist => typeof artist === "string" ? artist : artist?.name || artist?.title)
+            .filter(Boolean).join(", ") || track?.artist_name || "Unknown artist";
     }
 
     function canonicalSpotifyId(value, kind = "track") {
@@ -1089,7 +1091,7 @@
             if (!data?.stream_url) throw new Error("No stream URL returned.");
             return {
                 url: data.stream_url.startsWith("http") ? data.stream_url : API_BASE + data.stream_url,
-                source: String(data.source || "librespot"),
+                source: String(data.source || "").trim(),
                 progressive: Boolean(data.progressive),
                 cached: Boolean(data.cached),
                 seekSupported: data.seek_supported === true,
@@ -1442,12 +1444,26 @@
         return { quality, reason, hasHints, recentBuffering };
     }
 
+    let androidNetworkStatus;
+    let networkStatusRequest = 0;
+    let networkServerStatus = "Run a connection test";
+    let networkServerCheckedAt;
+
+    async function refreshAndroidNetworkStatus() {
+        if (!androidNative?.getNetworkStatus) return;
+        const request = ++networkStatusRequest;
+        const status = await androidNative.getNetworkStatus().catch(() => null);
+        if (request !== networkStatusRequest) return;
+        androidNetworkStatus = status;
+        renderNetworkDiagnostics();
+    }
+
     function networkDiagnosticsSnapshot() {
         const connection = getNetworkConnection();
         const userAgent = String(navigator.userAgent || "");
         const telegramWebApp = Boolean(window.Telegram && window.Telegram.WebApp);
         const telegramUserAgent = /telegram/i.test(userAgent);
-        const runtime = telegramWebApp
+        const runtime = androidNative ? "Spotifly for Android" : telegramWebApp
             ? "Telegram Web App API detected"
             : telegramUserAgent
                 ? "Telegram user agent detected"
@@ -1470,6 +1486,9 @@
                 ? typeLabel + " · speed estimate unavailable"
                 : "Speed estimate unavailable · Auto starts at 160 kbps";
         return {
+            server: networkServerStatus,
+            checkedAt: networkServerCheckedAt?.toLocaleTimeString() || "Not tested",
+            transport: androidNetworkStatus?.transport || connection?.type || "Not reported",
             runtime,
             engine,
             hints: connection ? (decision.hasHints ? "Available (with readings)" : "API present; readings incomplete") : "Unavailable",
@@ -1478,7 +1497,8 @@
             downlink: downlink > 0 ? downlink.toFixed(2) + " Mbps (estimate)" : "Not reported",
             rtt: rtt > 0 ? rtt + " ms (estimate)" : "Not reported",
             saveData: typeof connection?.saveData === "boolean" ? (connection.saveData ? "On" : "Off") : "Not reported",
-            online: navigator.onLine ? "Browser reports online" : "Browser reports offline",
+            online: androidNetworkStatus?.internet || (navigator.onLine === false ? "Browser reports offline" :
+                navigator.onLine === true ? "Browser reports online" : "Not reported"),
             buffering: decision.recentBuffering + " warning(s) in the last 4 minutes",
             recommendation: (preference === "auto" ? "Auto · " : "Manual · ") + activeQuality + " kbps",
             userAgent
@@ -1488,6 +1508,8 @@
     function renderNetworkDiagnostics() {
         const snapshot = networkDiagnosticsSnapshot();
         const values = [
+            ["settingsNetworkServer", snapshot.server + (networkServerCheckedAt ? " · " + snapshot.checkedAt : "")],
+            ["settingsNetworkTransport", snapshot.transport],
             ["settingsNetworkQuickSummary", snapshot.quickSummary],
             ["settingsNetworkContext", snapshot.runtime],
             ["settingsNetworkEngine", snapshot.engine],
@@ -1502,7 +1524,7 @@
         ];
         values.forEach(([id, value]) => {
             const element = $(id);
-            if (element) element.textContent = value;
+            if (element && element.textContent !== value) element.textContent = value;
         });
         const note = $("settingsNetworkDiagnosticsNote");
         if (note) {
@@ -1510,7 +1532,43 @@
             note.textContent = (preference === "auto"
                 ? networkQualityDecision().reason
                 : preference + " kbps is fixed for the next track.") +
-                " Network values are estimates and can change during playback; they are not a guaranteed speed test.";
+                " Downlink and RTT are browser estimates. The connection test times a request to the music server.";
+        }
+    }
+
+    async function testNetworkConnection(button) {
+        if (button.disabled) return;
+        button.disabled = true;
+        button.textContent = "Testing…";
+        networkServerStatus = "Contacting music server…";
+        networkServerCheckedAt = null;
+        renderNetworkDiagnostics();
+        void refreshAndroidNetworkStatus();
+
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 6000);
+        const started = performance.now();
+        try {
+            const response = await fetch(API_BASE + "/release?offset=0&limit=1", {
+                cache: "no-store", signal: controller.signal, headers: { Accept: "application/json" }
+            });
+            if (!response.ok) {
+                networkServerStatus = "Server returned HTTP " + response.status;
+            } else {
+                const data = await response.json();
+                networkServerStatus = Array.isArray(data?.tracks)
+                    ? "Reachable · " + Math.max(1, Math.round(performance.now() - started)) + " ms"
+                    : "Unexpected server response";
+            }
+        } catch (error) {
+            networkServerStatus = controller.signal.aborted ? "Connection timed out" :
+                error instanceof SyntaxError ? "Unexpected server response" : "Could not reach the music server";
+        } finally {
+            clearTimeout(timeout);
+            networkServerCheckedAt = new Date();
+            button.disabled = false;
+            button.textContent = "Test connection";
+            renderNetworkDiagnostics();
         }
     }
 
@@ -1518,7 +1576,9 @@
         const snapshot = networkDiagnosticsSnapshot();
         const report = Object.entries(snapshot).map(([key, value]) => key + ": " + value).join("\n");
         try {
-            if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+            if (androidNative?.copyNetworkDiagnostics) {
+                await androidNative.copyNetworkDiagnostics({ text: report });
+            } else if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
                 await navigator.clipboard.writeText(report);
             } else {
                 throw new Error("Clipboard API unavailable");
@@ -1561,13 +1621,13 @@
     }
 
     async function makplayCacheNames() {
-        if (!("caches" in window)) return [];
-        try {
-            return (await window.caches.keys()).filter(name => /makplay/i.test(name));
-        } catch (error) {
-            console.warn("Unable to inspect Makplay browser caches", error);
-            return [];
-        }
+        if (!window.caches) return [];
+        return (await window.caches.keys()).filter(name => /^(?:makplay|spotifly)(?:$|[-_:])/i.test(name));
+    }
+
+    function playerDataCacheKeys() {
+        return Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index))
+            .filter(key => key?.startsWith(PLAYER_DATA_CACHE_PREFIX));
     }
 
     function renderSettingsControls() {
@@ -1613,77 +1673,75 @@
         renderSettingsControls();
     }
 
+    let settingsStorageRequest = 0;
+
     async function refreshSettingsStorage() {
         const used = $("settingsStorageUsed");
         const quota = $("settingsStorageQuota");
         const bar = $("settingsStorageBar");
         const meter = bar?.parentElement;
         const audioStatus = $("settingsAudioCacheStatus");
-        const note = $("settingsStorageNote");
-        if (!used || !quota || !bar || !audioStatus || !note) return;
+        if (!used || !quota || !bar || !audioStatus) return;
 
+        const request = ++settingsStorageRequest;
         used.textContent = "Checking…";
         quota.textContent = "—";
-        try {
-            if (navigator.storage && typeof navigator.storage.estimate === "function") {
-                const estimate = await navigator.storage.estimate();
-                if (typeof estimate.usage === "number") used.textContent = formatStorageBytes(estimate.usage);
-                else used.textContent = "Not reported";
-                if (typeof estimate.quota === "number") {
-                    quota.textContent = formatStorageBytes(estimate.quota);
-                    const percent = estimate.quota > 0 ? Math.min(100, Math.max(0, (estimate.usage || 0) / estimate.quota * 100)) : 0;
-                    bar.style.width = percent.toFixed(1) + "%";
-                    meter?.setAttribute("aria-valuenow", String(Math.round(percent)));
-                } else {
-                    bar.style.width = "0%";
-                    meter?.setAttribute("aria-valuenow", "0");
-                }
-                note.textContent = "Browser-reported storage for this website. It can include app data and cached site files; the browser does not expose a separate byte count for each category.";
-            } else {
-                used.textContent = "Unavailable";
-                quota.textContent = "Unavailable";
-                bar.style.width = "0%";
-                meter?.setAttribute("aria-valuenow", "0");
-                note.textContent = "This browser does not expose per-site storage estimates. Your saved playlists and settings are still available as usual.";
-            }
-        } catch (error) {
-            used.textContent = "Unavailable";
-            quota.textContent = "Unavailable";
-            bar.style.width = "0%";
-            meter?.setAttribute("aria-valuenow", "0");
-            note.textContent = "The browser could not report storage usage. Cached files can still be cleared below.";
-        }
+        const [estimate, cacheNames, androidCache] = await Promise.allSettled([
+            Promise.resolve().then(() => navigator.storage?.estimate?.()),
+            makplayCacheNames(),
+            Promise.resolve().then(() => androidNative?.getCacheStorage?.())
+        ]);
+        if (request !== settingsStorageRequest) return;
 
-        const cacheNames = await makplayCacheNames();
-        audioStatus.textContent = cacheNames.length
-            ? cacheNames.length + " Spotifly browser cache" + (cacheNames.length === 1 ? "" : "s") + " found. The current player streams songs on demand rather than saving offline copies."
-            : "No offline songs are stored by the current player. Tracks stream on demand.";
+        const usage = estimate.value?.usage;
+        const limit = estimate.value?.quota;
+        used.textContent = Number.isFinite(usage) ? formatStorageBytes(usage) : "Unavailable";
+        quota.textContent = Number.isFinite(limit) ? formatStorageBytes(limit) : "Unavailable";
+        const percent = Number.isFinite(usage) && limit > 0 ? Math.min(100, usage / limit * 100) : 0;
+        bar.style.width = percent.toFixed(1) + "%";
+        meter?.setAttribute("aria-valuenow", String(Math.round(percent)));
+        if (meter) meter.hidden = !Number.isFinite(usage) || !(limit > 0);
+
+        const summaries = [];
+        if (androidNative) {
+            const bytes = androidCache.value?.bytes;
+            summaries.push("Android app cache: " + (Number.isFinite(bytes) ? formatStorageBytes(bytes) : "unavailable"));
+        }
+        try {
+            const keys = playerDataCacheKeys();
+            summaries.push("Player cache: " + keys.length + (keys.length === 1 ? " entry" : " entries"));
+        } catch {
+            summaries.push("Player cache: unavailable");
+        }
+        const browserCaches = cacheNames.value?.length;
+        if (browserCaches) summaries.push(browserCaches + (browserCaches === 1 ? " site cache" : " site caches"));
+        if (cacheNames.status === "rejected") summaries.push("Site caches: unavailable");
+        audioStatus.textContent = summaries.join(" · ");
     }
 
     function renderSettings() {
         renderSettingsControls();
-        refreshSettingsStorage();
+        void refreshSettingsStorage();
+        void refreshAndroidNetworkStatus();
     }
 
     function deleteIndexedDbIfPresent(name) {
-        if (!("indexedDB" in window)) return Promise.resolve(false);
-        return new Promise(resolve => {
-            try {
-                const request = indexedDB.deleteDatabase(name);
-                request.onsuccess = () => resolve(true);
-                request.onerror = () => resolve(false);
-                request.onblocked = () => resolve(false);
-            } catch {
-                resolve(false);
+        return new Promise((resolve, reject) => {
+            if (!window.indexedDB) {
+                resolve();
+                return;
             }
+            const request = window.indexedDB.deleteDatabase(name);
+            request.onsuccess = () => resolve();
+            request.onerror = () => reject(request.error);
+            request.onblocked = () => reject(new Error("The legacy audio cache is in use."));
         });
     }
 
     async function clearMakplayBrowserCaches() {
         const names = await makplayCacheNames();
-        if (!("caches" in window)) return 0;
-        const results = await Promise.all(names.map(name => window.caches.delete(name).catch(() => false)));
-        return results.filter(Boolean).length;
+        const results = await Promise.allSettled(names.map(name => window.caches.delete(name)));
+        if (results.some(result => result.status === "rejected")) throw new Error("Some site caches could not be cleared.");
     }
 
     function initializeSettingsControls() {
@@ -1730,22 +1788,35 @@
 
         const clearCacheButton = $("settingsClearAudioCache");
         clearCacheButton?.addEventListener("click", async () => {
+            if (clearCacheButton.disabled) return;
             clearCacheButton.disabled = true;
             clearCacheButton.textContent = "Clearing…";
-            const count = await clearMakplayBrowserCaches();
-            await deleteIndexedDbIfPresent("makplay-audio-cache");
-            await refreshSettingsStorage();
-            clearCacheButton.disabled = false;
-            clearCacheButton.textContent = "Clear cached files";
-            showToast(count ? "Spotifly browser cache cleared." : "No separate Spotifly audio cache was stored on this device.");
+            try {
+                const results = await Promise.allSettled([
+                    Promise.resolve().then(() => playerDataCacheKeys().forEach(key => localStorage.removeItem(key))),
+                    clearMakplayBrowserCaches(),
+                    deleteIndexedDbIfPresent("makplay-audio-cache"),
+                    Promise.resolve().then(() => androidNative?.clearWebCache?.())
+                ]);
+                await refreshSettingsStorage();
+                showToast(results.some(result => result.status === "rejected")
+                    ? "Some cached files could not be cleared. Try again." : "Spotifly cached files cleared.");
+            } finally {
+                clearCacheButton.disabled = false;
+                clearCacheButton.textContent = "Clear cached files";
+            }
         });
 
+        const onNetworkChange = () => {
+            renderSettingsControls();
+            if (state.view === "settingsView") void refreshAndroidNetworkStatus();
+        };
         const connection = getNetworkConnection();
-        connection?.addEventListener?.("change", renderSettingsControls);
-        $("settingsRefreshNetworkDiagnostics")?.addEventListener("click", () => {
-            renderNetworkDiagnostics();
-            showToast("Network readings refreshed.");
-        });
+        connection?.addEventListener?.("change", onNetworkChange);
+        window.addEventListener("online", onNetworkChange);
+        window.addEventListener("offline", onNetworkChange);
+        const testConnectionButton = $("settingsRefreshNetworkDiagnostics");
+        testConnectionButton?.addEventListener("click", () => void testNetworkConnection(testConnectionButton));
         $("settingsCopyNetworkDiagnostics")?.addEventListener("click", copyNetworkDiagnostics);
         renderNetworkDiagnostics();
     }
@@ -3324,7 +3395,12 @@
     function catalogEntityReleaseMarkup(releases, heading) {
         if (!releases.length) return "";
         return '<div class="catalog-artist-releases"><span class="eyebrow">' + esc(heading) + '</span><div class="catalog-artist-release-strip">' +
-            releases.slice(0, 16).map(album => '<button type="button" class="catalog-artist-release" data-catalog-open-album="' + esc(album.id || "") + '"><img src="' + esc(album.images?.[0]?.url || album.cover || placeholderCover) + '" alt="" loading="lazy"><span>' + esc(album.name || "Album") + '</span><small>' + esc(album.release_date || album.release_date_precision || "") + '</small></button>').join("") +
+            releases.slice(0, 16).map(album =>
+                '<button type="button" class="catalog-artist-release" data-catalog-open-album="' + esc(album.id || "") + '">' +
+                '<div class="catalog-release-art-wrap"><img src="' + esc(catalogEntityCover(album) || placeholderCover) + '" alt="" loading="lazy"></div>' +
+                '<span class="catalog-release-title">' + esc(titleOf(album)) + '</span>' +
+                '<small class="catalog-release-meta">' + esc(String(album.release_date || "").slice(0, 4)) + '</small></button>'
+            ).join("") +
             '</div></div>';
     }
 
@@ -7274,7 +7350,7 @@
     function readPlayerDataCache(key) {
         if (typeof appStorage.getCache === "function") return appStorage.getCache(key);
         try {
-            const raw = localStorage.getItem("makplay-player-cache:" + key);
+            const raw = localStorage.getItem(PLAYER_DATA_CACHE_PREFIX + key);
             return Promise.resolve(raw === null ? null : JSON.parse(raw));
         } catch { return Promise.resolve(null); }
     }
@@ -7284,7 +7360,7 @@
             Promise.resolve(appStorage.setCache(key, value)).catch(() => { });
             return;
         }
-        try { localStorage.setItem("makplay-player-cache:" + key, JSON.stringify(value)); } catch { }
+        try { localStorage.setItem(PLAYER_DATA_CACHE_PREFIX + key, JSON.stringify(value)); } catch { }
     }
 
     function updateLikeControls() {
@@ -7310,7 +7386,7 @@
         // Do not start a second artwork source/opacity update in the post-transition render.
         if (options.skipArtwork !== true) renderFullArtwork(state.current);
         setPlayerMarqueeText($("fullTitle"), titleOf(state.current));
-        setPlayerMarqueeText($("fullArtist"), artistOf(state.current));
+        setPlayerMarqueeText($("fullArtistName"), artistOf(state.current));
         $("fullSource").textContent = playbackSourceLabel();
         updateLikeControls();
         if (options.includeQueue !== false) renderQueue();
@@ -7442,7 +7518,7 @@
         // so title, artist, and source are already present on frame one.
         if (state.current === openingTrack) {
             setPlayerMarqueeText($("fullTitle"), titleOf(openingTrack));
-            setPlayerMarqueeText($("fullArtist"), artistOf(openingTrack));
+            setPlayerMarqueeText($("fullArtistName"), artistOf(openingTrack));
             $("fullSource").textContent = playbackSourceLabel();
         }
 
@@ -7489,6 +7565,7 @@
 
     function closeFullPlayer() {
         fullPlayerOpenPending = false;
+        if ($("songCredits").open) $("songCredits").close();
         const player = $("fullPlayer");
         if (player.classList.contains("view-hidden")) return;
         player.style.transition = "transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s ease";
@@ -7623,6 +7700,7 @@
 
     function commitTrackSelection(track, trackId, options, motionOrigin) {
         // Update the active track metadata immediately after a deliberate selection.
+        if (idOf(state.current) !== trackId && $("songCredits").open) $("songCredits").close();
         state.current = track;
         if (options.recordSkip) {
             window.MakPlayListeningRecorder?.markSkip({ direction: "next" });
@@ -7915,7 +7993,7 @@
                 });
             }
 
-            if (streamResult.progressive || streamResult.source === "librespot") {
+            if (streamResult.progressive || !streamResult.source || streamResult.source === "librespot") {
                 void monitorDownloadStatus(track, requestId, playbackController.signal, targetAudio, {
                     skipIfNotPlaying: shouldPlay
                 }).finally(() => {
@@ -8064,6 +8142,16 @@
         if (state.playbackSession?.mode === "collection") void refreshCollectionQueueAtTail(false);
     }
 
+    const playbackPlatforms = {
+        librespot: "Spotify",
+        spotify: "Spotify",
+        jiosaavn: "JioSaavn",
+        youtube: "YouTube",
+        youtubemusic: "YouTube Music",
+        ytmusic: "YouTube Music",
+        local: "Local file"
+    };
+
     function updatePlayButtons() {
         // Playback intent is the user's requested state. Actual media playback may
         // still be buffering, but the control must already show the requested action.
@@ -8094,6 +8182,13 @@
         if ($("fullTransportStatus").textContent !== transportStatus) {
             $("fullTransportStatus").textContent = transportStatus;
         }
+        const hasCurrentSource = Boolean(activeAudioSourceTrackId && activeAudioSourceTrackId === idOf(state.current));
+        const sourceKey = activeStreamSource.toLowerCase().replace(/[^a-z0-9]/g, "");
+        const platform = Object.hasOwn(playbackPlatforms, sourceKey) ? playbackPlatforms[sourceKey] :
+            activeStreamSource || "Unknown platform";
+        const platformName = $("fullPlaybackPlatformName");
+        if (platformName.textContent !== platform) platformName.textContent = platform;
+        $("fullPlaybackPlatform").hidden = !hasCurrentSource;
 
         const contextPlay = document.querySelector(".item-actions-player-toggle");
         if (contextPlay) {
@@ -8290,7 +8385,7 @@
             activeStreamComplete = streamResult.cached || streamResult.progressive === false;
             completedDownloadTrackId = streamResult.cached ? trackId : "";
             activePlaybackStarted = false;
-            if (streamResult.progressive || streamResult.source === "librespot") {
+            if (streamResult.progressive || !streamResult.source || streamResult.source === "librespot") {
                 void monitorDownloadStatus(track, requestId, controller.signal, audio, {
                     skipIfNotPlaying: false
                 }).finally(() => {
@@ -9055,6 +9150,101 @@
         return (!artistId || !creditedIds.length) && sameName(track?.artist || track?.artist_name);
     }
 
+    function songCreditsFor(track) {
+        const structuredArtists = Array.isArray(track.artists) ? track.artists : [];
+        const primary = track.first_artist || track.recommendation_data?.first_artist;
+        const primaryId = spotifyEntityIdOf(primary, "artist") || canonicalSpotifyId(track.artist_id, "artist");
+        const artistText = track.artist || track.artist_name || primary?.name || primary?.title || "";
+        const artists = structuredArtists.length ? structuredArtists : String(artistText).split(",");
+        const entries = new Map();
+        artists.forEach((artist, index) => {
+            const name = String(typeof artist === "string" ? artist : artist?.name || artist?.title || "").trim();
+            if (!name || name === "Unknown artist") return;
+            const id = spotifyEntityIdOf(artist, "artist") || canonicalSpotifyId(artist?.artist_id, "artist") ||
+                (index === 0 ? primaryId : "");
+            entries.set(id || name.toLowerCase(), {
+                type: "artist", id, name, image: catalogArtistPortrait(artist) || artistAvatarCache.get(id) || artistPlaceholderSvg
+            });
+        });
+        const album = track.album;
+        const albumName = trackMetadataOf(track).album || (typeof album === "string" ? album : "");
+        if (albumName && albumName !== "Unknown album") {
+            const id = spotifyEntityIdOf(album, "album") || canonicalSpotifyId(track.album_id || track.albumId, "album");
+            entries.set("album", { type: "album", id, name: albumName, image: catalogEntityCover(album) || coverOf(track) });
+        }
+        return [...entries.values()];
+    }
+
+    async function findSongCreditId(credit, artistName) {
+        const query = credit.type === "album" ? [credit.name, artistName].filter(Boolean).join(" ") : credit.name;
+        const data = await api("/search?q=" + encodeURIComponent(query) + "&limit=30&offset=0", { timeout: 9000 });
+        const matches = homeEntityCandidates(data, credit.type).filter(item =>
+            titleOf(item).trim().toLowerCase() === credit.name.toLowerCase() &&
+            (credit.type === "artist" || !artistName || trackHasArtist(item, "", artistName)));
+        const ids = new Set(matches.map(item => spotifyEntityIdOf(item, credit.type) ||
+            canonicalSpotifyId(item[credit.type + "_id"], credit.type)).filter(Boolean));
+        return ids.size === 1 ? [...ids][0] : "";
+    }
+
+    let songCreditsRequest = 0;
+
+    async function openSongCredits() {
+        const track = state.current;
+        const dialog = $("songCredits");
+        if (!track || dialog.open) return;
+        const list = $("songCreditsList");
+        const status = $("songCreditsStatus");
+        const request = ++songCreditsRequest;
+        const trackId = idOf(track);
+        const isCurrent = () => dialog.open && request === songCreditsRequest && idOf(state.current) === trackId;
+        list.innerHTML = "";
+        list.inert = false;
+        status.textContent = "";
+        dialog.showModal();
+
+        let credits = songCreditsFor(track);
+        const catalogId = spotifyTrackIdOf(track);
+        if (catalogId && (!track.artists?.length || !credits.some(credit => credit.type === "album") || credits.some(credit => !credit.id))) {
+            status.textContent = "Loading song credits…";
+            const details = await fetchTrackDetails(catalogId);
+            if (!isCurrent()) return;
+            if (details) {
+                credits = songCreditsFor({ ...track, ...details,
+                    artists: details.artists?.length ? details.artists : track.artists,
+                    album: details.album && typeof details.album === "object" ? { ...track.album, ...details.album } : track.album
+                });
+            }
+        }
+
+        status.textContent = credits.length ? "" : "No credits are available for this song.";
+        list.innerHTML = credits.map((credit, index) =>
+            '<button type="button" class="song-credit" data-song-credit="' + index + '" data-credit-type="' + credit.type + '">' +
+            '<img src="' + esc(credit.image) + '" alt=""><span><strong>' + esc(credit.name) + '</strong><small>' +
+            (credit.type === "artist" ? "Artist" : "Album") + '</small></span><span aria-hidden="true">›</span></button>'
+        ).join("");
+
+        list.onclick = async event => {
+            const button = event.target.closest("[data-song-credit]");
+            const credit = button && credits[Number(button.dataset.songCredit)];
+            if (!credit || !isCurrent() || list.inert) return;
+            let id = credit.id;
+            if (!id) {
+                list.inert = true;
+                status.textContent = "Finding " + credit.name + "…";
+                const artistName = credits.find(entry => entry.type === "artist")?.name;
+                id = await findSongCreditId(credit, artistName).catch(() => "");
+                if (!isCurrent()) return;
+                list.inert = false;
+            }
+            if (id && navigateToItemRoute(credit.type, id)) {
+                closeFullPlayer();
+            } else {
+                status.textContent = "Could not find " + credit.name + " in the catalog.";
+                button.focus();
+            }
+        };
+    }
+
     function renderArtistCatalog(panel, tracks, albums, artistName) {
         panel.innerHTML = (tracks.length ? '<section class="related-section"><div class="related-section-heading"><div><h3>' +
             esc(artistName) + '</h3><p>More songs by this artist</p></div><span>' + tracks.length +
@@ -9197,6 +9387,10 @@
         else showToast("Play a song first.");
     });
     $("minimizePlayer").addEventListener("click", closeFullPlayer);
+    $("fullArtist").addEventListener("click", openSongCredits);
+    $("songCredits").addEventListener("click", event => {
+        if (event.target === event.currentTarget) event.currentTarget.close();
+    });
     $("fullLyricsHeaderBtn")?.addEventListener("click", () => {
         const lyricsPanel = $("lyricsPanel");
         if (lyricsPanel && !lyricsPanel.classList.contains("view-hidden")) {
@@ -10923,6 +11117,11 @@
     }
 
     window.spotiflyDismissDialog = () => {
+        const credits = $("songCredits");
+        if (credits.open) {
+            credits.close();
+            return true;
+        }
         for (const [dialogId, closeId] of [
             ["updateModal", "closeUpdateModal"],
             ["licenseActivationModal", "closeLicenseModal"],

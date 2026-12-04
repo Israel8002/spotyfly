@@ -235,6 +235,8 @@ global.navigator = {
 
 global.localStorage = {
     _data: new Map(),
+    get length() { return this._data.size; },
+    key(index) { return [...this._data.keys()][index] ?? null; },
     getItem(k) { return this._data.get(k) || null; },
     setItem(k, v) { this._data.set(k, String(v)); },
     removeItem(k) { this._data.delete(k); },
@@ -256,6 +258,9 @@ let updateChecks = 0;
 let updateProgress;
 let resolveDownload;
 let installerCalls = 0;
+let nativeCacheBytes = 2 * 1024 * 1024;
+let cacheClearFails = false;
+let copiedNetworkReport;
 const releaseNotes = "<b>Mejoras y correcciones</b>";
 
 global.Capacitor = {
@@ -265,12 +270,19 @@ global.Capacitor = {
             addListener: () => ({ remove() {} }),
             setMetadata: async () => {},
             setPlayback: async () => {},
-            getDevice: () => Promise.resolve({ uuid: "SPF-5445-5354-AAAA-BBBB" })
+            getDevice: () => Promise.resolve({ uuid: "SPF-5445-5354-AAAA-BBBB" }),
+            async getCacheStorage() { return { bytes: nativeCacheBytes }; },
+            async clearWebCache() {
+                if (cacheClearFails) throw new Error("Cache unavailable");
+                nativeCacheBytes = 0;
+            },
+            async getNetworkStatus() { return { transport: "Wi-Fi", internet: "Internet access verified by Android" }; },
+            async copyNetworkDiagnostics({ text }) { copiedNetworkReport = text; }
         },
         SpotiflyUpdates: {
             async check() {
                 updateChecks += 1;
-                return { status: "available", installed: "1.4.5", version: "1.4.6", notes: releaseNotes };
+                return { status: "available", installed: "1.4.5", version: "1.4.7", notes: releaseNotes };
             },
             async addListener(name, listener) {
                 assert.equal(name, "updateProgress");
@@ -278,7 +290,7 @@ global.Capacitor = {
                 return { remove() {} };
             },
             download({ version }) {
-                assert.equal(version, "1.4.6");
+                assert.equal(version, "1.4.7");
                 return new Promise(resolve => { resolveDownload = resolve; });
             },
             async cancel() {
@@ -308,8 +320,15 @@ global.Image = class extends MockElement {
 
 const downloadRequests = [];
 const streamDelays = new Map();
+let probeResponse;
+let probeRequests = 0;
 global.fetch = async (url, options) => {
-    const { pathname } = new URL(url);
+    const { pathname, searchParams } = new URL(url);
+    if (pathname === "/release" && searchParams.get("limit") === "1") {
+        assert.equal(options.cache, "no-store");
+        probeRequests++;
+        return await probeResponse;
+    }
     if (pathname === "/download") {
         const { id } = JSON.parse(options.body);
         downloadRequests.push(id);
@@ -358,6 +377,62 @@ const event = new Event("click");
 assert.equal(get("startupVersionModal").classList.contains("view-hidden"), false);
 assert.equal(get("licenseActivationModal").classList.contains("view-hidden"), true);
 const nextTick = () => new Promise(resolve => setImmediate(resolve));
+
+async function verifySettingsDiagnostics() {
+    const cacheNames = new Set(["makplay-legacy", "spotifly-assets", "another-app-assets"]);
+    window.caches = {
+        async keys() { return [...cacheNames]; },
+        async delete(name) { return cacheNames.delete(name); }
+    };
+    navigator.storage = { async estimate() { return { usage: 1024, quota: 2048 }; } };
+    localStorage.setItem("makplay-player-cache:lyrics:track", "[\"cached\"]");
+    localStorage.setItem("makplay_playlists", "[\"saved\"]");
+    const clearButton = get("settingsClearAudioCache");
+    clearButton.click();
+    assert.equal(clearButton.disabled, true);
+    await nextTick();
+    assert.equal(clearButton.disabled, false);
+    assert.deepEqual([...cacheNames], ["another-app-assets"]);
+    assert.equal(localStorage.getItem("makplay-player-cache:lyrics:track"), null);
+    assert.equal(localStorage.getItem("makplay_playlists"), "[\"saved\"]");
+    assert.match(get("settingsAudioCacheStatus").textContent, /Android app cache: 0 B · Player cache: 0 entries/);
+    assert.equal(get("settingsStorageUsed").textContent, "1 KB");
+    assert.equal(get("settingsStorageBar").style.width, "50.0%");
+
+    cacheClearFails = true;
+    clearButton.click();
+    await nextTick();
+    assert.equal(clearButton.disabled, false);
+    assert.match(get("toast").textContent, /Some cached files could not be cleared/);
+
+    let finishProbe;
+    probeResponse = new Promise(resolve => { finishProbe = resolve; });
+    const testButton = get("settingsRefreshNetworkDiagnostics");
+    testButton.click();
+    testButton.click();
+    assert.equal(probeRequests, 1);
+    assert.equal(testButton.disabled, true);
+    finishProbe(Response.json({ tracks: [] }));
+    await nextTick();
+    assert.equal(testButton.disabled, false);
+    assert.match(get("settingsNetworkServer").textContent, /Reachable · \d+ ms/);
+    assert.equal(get("settingsNetworkTransport").textContent, "Wi-Fi");
+    get("settingsCopyNetworkDiagnostics").click();
+    await nextTick();
+    assert.match(copiedNetworkReport, /server: Reachable · \d+ ms/);
+    assert.match(copiedNetworkReport, /transport: Wi-Fi/);
+
+    probeResponse = Response.json({}, { status: 503 });
+    testButton.click();
+    await nextTick();
+    assert.match(get("settingsNetworkServer").textContent, /Server returned HTTP 503/);
+    probeResponse = new Response("<html>Sign in</html>");
+    testButton.click();
+    await nextTick();
+    assert.match(get("settingsNetworkServer").textContent, /Unexpected server response/);
+    console.log("[Runtime Test] Cache clearing, partial failure and server diagnostics verified.");
+}
+
 async function verifyNextSongPlayback() {
     const [first, second, removed, replacement, last] = [..."ABCDE"].map(letter => ({
         id: letter.repeat(22), name: "Test track " + letter, artist: "Artist", duration_ms: 180000
@@ -428,7 +503,7 @@ async function verifyAndroidRuntime() {
     assert.equal(get("updateModal").classList.contains("view-hidden"), true, "The update waits for the welcome dialog.");
     get("closeStartupModal").click();
     assert.equal(get("updateModal").classList.contains("view-hidden"), false);
-    assert.equal(get("updateTitle").textContent, "Spotifly v1.4.6");
+    assert.equal(get("updateTitle").textContent, "Spotifly v1.4.7");
     assert.equal(get("updateNotes").textContent, releaseNotes);
     assert.equal(get("updateNotes").innerHTML, "");
     assert.equal(window.spotiflyDismissDialog(), true);
@@ -464,6 +539,7 @@ async function verifyAndroidRuntime() {
     assert.equal(installerCalls, 2);
     assert.match(get("updateStatus").textContent, /Confirm the update/);
     console.log('\n[Runtime Test] Android startup, activation and update flow verified.');
+    await verifySettingsDiagnostics();
     await verifyNextSongPlayback();
     process.exit(0);
 }

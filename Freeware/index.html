@@ -211,7 +211,7 @@
                                 <path d="M224 320 L256 352 L288 320" fill="none" stroke="#1ed760" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" />
                                 <path d="M175 375 L175 410 L337 410 L337 375" fill="none" stroke="#1ed760" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" />
                             </svg>
-                            <strong>Spotifly v1.4.7</strong>
+                            <strong>Spotifly v1.4.8</strong>
                         </div>
                         <span class="version-badge">Build 2026</span>
                     </div>
@@ -291,17 +291,17 @@
             <!-- Sección: Almacenamiento y Caché -->
             <section class="settings-section">
                 <h3 class="settings-section-title">Storage & Cache</h3>
-                <div class="storage-bar-track">
+                <div class="storage-bar-track" role="progressbar" aria-label="Site storage usage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
                     <div id="settingsStorageBar" class="storage-bar-fill" style="width: 0%;"></div>
                 </div>
                 <div class="storage-metrics-row">
-                    <span>Used: <strong id="settingsStorageUsed">0 MB</strong></span>
-                    <span>Quota: <strong id="settingsStorageQuota">0 MB</strong></span>
+                    <span>Site used: <strong id="settingsStorageUsed">—</strong></span>
+                    <span>Site quota: <strong id="settingsStorageQuota">—</strong></span>
                 </div>
-                <div id="settingsAudioCacheStatus" class="settings-note">Cache: 0 items stored.</div>
-                <div id="settingsStorageNote" class="settings-note">Offline storage for audio tracks and artwork.</div>
+                <div id="settingsAudioCacheStatus" class="settings-note" role="status">Checking cached files…</div>
+                <div id="settingsStorageNote" class="settings-note">Clear temporary files while keeping downloads, playlists and settings.</div>
                 <div class="settings-actions-row">
-                    <button type="button" id="settingsClearAudioCache" class="btn-secondary">Clear Audio Cache</button>
+                    <button type="button" id="settingsClearAudioCache" class="btn-secondary">Clear cached files</button>
                 </div>
             </section>
 
@@ -309,6 +309,8 @@
             <section class="settings-section">
                 <h3 class="settings-section-title">Network Diagnostics</h3>
                 <div class="diagnostics-grid">
+                    <div class="diag-item"><span class="diag-label">Music server</span><span id="settingsNetworkServer" class="diag-val" role="status">Run a connection test</span></div>
+                    <div class="diag-item"><span class="diag-label">Connection</span><span id="settingsNetworkTransport" class="diag-val">—</span></div>
                     <div class="diag-item"><span class="diag-label">Summary</span><span id="settingsNetworkQuickSummary" class="diag-val">-</span></div>
                     <div class="diag-item"><span class="diag-label">Context</span><span id="settingsNetworkContext" class="diag-val">-</span></div>
                     <div class="diag-item"><span class="diag-label">Engine</span><span id="settingsNetworkEngine" class="diag-val">-</span></div>
@@ -323,7 +325,7 @@
                 </div>
                 <div id="settingsNetworkDiagnosticsNote" class="settings-note">Network telemetry for audio bitrate decisions.</div>
                 <div class="settings-actions-row">
-                    <button type="button" id="settingsRefreshNetworkDiagnostics" class="btn-secondary">Refresh Diagnostics</button>
+                    <button type="button" id="settingsRefreshNetworkDiagnostics" class="btn-secondary">Test connection</button>
                     <button type="button" id="settingsCopyNetworkDiagnostics" class="btn-secondary">Copy Diagnostics</button>
                 </div>
             </section>
@@ -413,7 +415,10 @@
                 <div class="full-title-row">
                     <div class="full-text-wrap">
                         <h2 id="fullTitle" class="full-title">Track Title</h2>
-                        <p id="fullArtist" class="full-artist">Artist Name</p>
+                        <button type="button" id="fullArtist" class="full-artist" aria-haspopup="dialog" aria-controls="songCredits" aria-labelledby="fullArtistName" title="Song credits">
+                            <span id="fullArtistName">Artist Name</span>
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                        </button>
                     </div>
                     <div class="full-title-actions">
                         <button type="button" id="likeCurrent" class="btn-icon" aria-label="Like" title="Save to Liked Songs">
@@ -494,6 +499,9 @@
                         <span class="full-transport-meter" aria-hidden="true"><i></i><i></i><i></i></span>
                         <span id="fullTransportStatus">Paused</span>
                     </div>
+                    <div id="fullPlaybackPlatform" class="full-playback-platform" hidden>
+                        Playing from: <strong id="fullPlaybackPlatformName"></strong>
+                    </div>
                 </div>
 
                 <!-- Pestañas Rápidas del Reproductor (Letras, Cola, Relacionados) -->
@@ -531,6 +539,19 @@
             <div class="related-sheet-content"></div>
         </div>
     </div>
+
+    <dialog id="songCredits" class="song-credits" aria-labelledby="songCreditsTitle">
+        <div class="song-credits-panel">
+            <header class="song-credits-header">
+                <h2 id="songCreditsTitle">Song credits</h2>
+                <form method="dialog">
+                    <button type="submit" class="btn-icon" aria-label="Close song credits" autofocus>×</button>
+                </form>
+            </header>
+            <div id="songCreditsList" class="song-credits-list"></div>
+            <p id="songCreditsStatus" class="song-credits-status" role="status"></p>
+        </div>
+    </dialog>
 
     <!-- Barra de Navegación Inferior (Bottom Bar) -->
     <nav class="bottom-nav" aria-label="Main navigation">
@@ -757,7 +778,7 @@
                 </svg>
             </div>
             <h3 id="startupModalTitle" class="startup-modal-title">Spotifly</h3>
-            <span class="startup-modal-version">Spotifly v1.4.7 • <span id="startupModalYear">2026</span></span>
+            <span class="startup-modal-version">Spotifly v1.4.8 • <span id="startupModalYear">2026</span></span>
             <div class="startup-modal-devs">
                 <div class="startup-modal-dev-line">
                     <span class="modal-dev-tag">Developer:</span>
