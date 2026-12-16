@@ -43,61 +43,7 @@ export const initScrollTriggers = () => {
     triggers.push(heroSt);
   }
 
-  // 2. Discover section mockups entrance and depth
-  const showcaseItems = document.querySelectorAll('.showcase-item');
-  showcaseItems.forEach((item, index) => {
-    const phone = item.querySelector('.mockup-phone');
-    const text = item.querySelector('.showcase-text-col');
-
-    if (phone && text) {
-      const isEven = index % 2 === 0;
-      const initialRotation = isEven ? 8 : -8;
-      const initialX = isEven ? -60 : 60;
-
-      gsap.set(phone, {
-        opacity: 0,
-        y: 80,
-        x: initialX,
-        rotateY: initialRotation,
-        rotateX: 6,
-        scale: 0.9,
-      });
-
-      gsap.set(text, {
-        opacity: 0,
-        y: 60,
-      });
-
-      const st = ScrollTrigger.create({
-        trigger: item as HTMLElement,
-        start: 'top 80%',
-        end: 'top 35%',
-        scrub: 0.8,
-        onUpdate: (self) => {
-          const p = self.progress;
-          gsap.to(phone, {
-            opacity: p,
-            y: 80 * (1 - p),
-            x: initialX * (1 - p),
-            rotateY: initialRotation * (1 - p),
-            rotateX: 6 * (1 - p),
-            scale: 0.9 + 0.1 * p,
-            duration: 0.1,
-            overwrite: 'auto',
-          });
-          gsap.to(text, {
-            opacity: p,
-            y: 60 * (1 - p),
-            duration: 0.1,
-            overwrite: 'auto',
-          });
-        },
-      });
-      triggers.push(st);
-    }
-  });
-
-  // 3. Download section entrance
+  // 2. Download section entrance
   const downloadSection = document.getElementById('download-section');
   const planCards = document.querySelectorAll('.plan-card');
 
