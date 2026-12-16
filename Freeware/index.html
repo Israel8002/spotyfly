@@ -211,7 +211,7 @@
                                 <path d="M224 320 L256 352 L288 320" fill="none" stroke="#1ed760" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" />
                                 <path d="M175 375 L175 410 L337 410 L337 375" fill="none" stroke="#1ed760" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" />
                             </svg>
-                            <strong>Spotifly v1.4.10</strong>
+                            <strong>Spotifly v1.4.11</strong>
                         </div>
                         <span class="version-badge">Build 2026</span>
                     </div>
@@ -252,6 +252,7 @@
                         </div>
                         <button type="button" id="settingsManageLicense" class="settings-option">Manage download license</button>
                         <button type="button" id="settingsCheckUpdates" class="settings-option view-hidden">Check for updates</button>
+                        <button type="button" id="settingsPrivacyPolicy" class="settings-option" aria-haspopup="dialog" aria-controls="privacyPolicy">Privacy Policy</button>
                     </div>
                 </div>
             </section>
@@ -782,7 +783,7 @@
                 </svg>
             </div>
             <h3 id="startupModalTitle" class="startup-modal-title">Spotifly</h3>
-            <span class="startup-modal-version">Spotifly v1.4.10 • <span id="startupModalYear">2026</span></span>
+            <span class="startup-modal-version">Spotifly v1.4.11 • <span id="startupModalYear">2026</span></span>
             <div class="startup-modal-devs">
                 <div class="startup-modal-dev-line">
                     <span class="modal-dev-tag">Developer:</span>
@@ -817,6 +818,34 @@
             </div>
         </div>
     </div>
+
+    <dialog id="privacyPolicy" class="privacy-policy-dialog" lang="es" aria-labelledby="privacyPolicyTitle">
+        <div class="privacy-policy-panel">
+            <h2 id="privacyPolicyTitle" class="startup-modal-title">Política de privacidad de SpotiFLY</h2>
+            <div class="privacy-policy-copy" role="region" aria-labelledby="privacyPolicyTitle" tabindex="0" autofocus>
+                <p>Esta política explica qué datos usa SpotiFLY para Android, qué información se guarda en tu dispositivo y qué se comparte con servicios externos.</p>
+
+                <h3>Datos guardados en tu dispositivo</h3>
+                <p>SpotiFLY guarda tus favoritos, listas de reproducción, historial de búsqueda y escucha, y preferencias. Si autorizas el acceso a tus archivos de audio, la app los lee en tu dispositivo para mostrarlos y reproducirlos en <strong>Canciones sin conexión</strong>.</p>
+
+                <h3>Servicios de terceros</h3>
+                <p>Para integrar servicios externos, el equipo de SpotiFLY se apoyó en APIs de acceso público y en componentes de software desarrollados por terceros. La app usa APPlay para buscar y reproducir música, LRCLIB para consultar letras y GitHub para comprobar actualizaciones.</p>
+                <p>Según la función que uses, la app puede enviar términos de búsqueda, nombres de canciones y artistas, o identificadores de canciones para solicitar recomendaciones. Los servicios que reciben estas solicitudes también pueden recibir datos de conexión, como tu dirección IP, y los tratan según sus propias políticas.</p>
+
+                <h3>Licencia de descargas</h3>
+                <p>SpotiFLY usa un identificador vinculado al dispositivo para validar la licencia de descargas. La clave se guarda en la app. Si eliges solicitar una licencia por Telegram, se abre un mensaje con el identificador para que puedas revisarlo antes de enviarlo al desarrollador.</p>
+
+                <h3>Control de tus datos</h3>
+                <p>Puedes borrar tus búsquedas recientes desde <strong>Search</strong>, limpiar la caché desde <strong>Settings</strong> y gestionar el acceso a tus archivos de audio desde los ajustes de Android. Si borras los datos de la app desde Android, también se eliminan tus preferencias, listas y licencia guardadas localmente.</p>
+
+                <h3>Contacto de privacidad</h3>
+                <p>Para preguntas sobre tus datos o para solicitar la eliminación de información que hayas compartido con el equipo, escribe al <a href="https://t.me/lt64x" target="_blank" rel="noopener noreferrer">contacto de Telegram</a> desde la app.</p>
+            </div>
+            <form method="dialog" class="privacy-policy-actions">
+                <button type="submit" class="startup-btn-close" id="closePrivacyPolicy">Cerrar</button>
+            </form>
+        </div>
+    </dialog>
 
     <!-- Script de la Aplicación -->
     <script src="assets/license-config.js"></script>

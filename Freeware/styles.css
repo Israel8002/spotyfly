@@ -4766,6 +4766,82 @@ body.modal-open {
     border-color: #ffffff;
 }
 
+.privacy-policy-dialog {
+    position: fixed;
+    inset: 0;
+    width: min(640px, calc(100% - 32px));
+    max-height: none;
+    margin: auto;
+    padding: 0;
+    overflow: hidden;
+    background: #111a25;
+    color: #e4edf4;
+    border: 1px solid #3b5366;
+    border-radius: 21px;
+    box-shadow: var(--glass-shadow);
+}
+
+.privacy-policy-dialog::backdrop {
+    background: rgb(4 7 10 / 76%);
+}
+
+.privacy-policy-panel {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    max-height: calc(100vh - var(--safe-top) - var(--safe-bottom) - 32px);
+    max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 32px);
+}
+
+.privacy-policy-panel > h2 {
+    padding: 18px 20px;
+    border-bottom: 1px solid #3b5366;
+}
+
+.privacy-policy-copy {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 16px 20px;
+    font-size: 1rem;
+    line-height: 1.55;
+}
+
+.privacy-policy-copy h3 {
+    color: #fff;
+    font-size: 1.05rem;
+    margin: 1.2em 0 0.35em;
+}
+
+.privacy-policy-copy p {
+    margin: 0 0 0.8em;
+}
+
+.privacy-policy-copy a {
+    color: #83efbc;
+    text-decoration: underline;
+}
+
+.privacy-policy-actions {
+    display: flex;
+    justify-content: flex-end;
+    padding: 12px 20px;
+    border-top: 1px solid #3b5366;
+}
+
+.privacy-policy-actions .startup-btn-close {
+    min-height: 44px;
+    color: #e4edf4;
+    font-size: 0.9375rem;
+}
+
+.privacy-policy-dialog :focus-visible {
+    outline: 2px solid #83efbc;
+    outline-offset: 2px;
+}
+
+.privacy-policy-copy:focus-visible {
+    outline-offset: -2px;
+}
+
 /* Indicadores de descarga */
 #fullDownloadTrack.is-downloading svg {
     animation: downloadPulse 0.9s ease-in-out infinite;

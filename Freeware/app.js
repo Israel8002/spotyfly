@@ -10775,7 +10775,7 @@
         }
 
         function showPendingNotice() {
-            if (!pendingNotice || ["startupVersionModal", "licenseActivationModal"].some(id =>
+            if (!pendingNotice || $("privacyPolicy").open || ["startupVersionModal", "licenseActivationModal"].some(id =>
                 !$(id).classList.contains("view-hidden"))) return;
             pendingNotice = false;
             showAvailable();
@@ -11117,10 +11117,12 @@
     }
 
     window.spotiflyDismissDialog = () => {
-        const credits = $("songCredits");
-        if (credits.open) {
-            credits.close();
-            return true;
+        for (const id of ["privacyPolicy", "songCredits"]) {
+            const dialog = $(id);
+            if (dialog.open) {
+                dialog.close();
+                return true;
+            }
         }
         for (const [dialogId, closeId] of [
             ["updateModal", "closeUpdateModal"],
@@ -11147,6 +11149,9 @@
     });
     initializeSettingsControls();
     const showPendingUpdate = initializeUpdateControls();
+    const privacyPolicy = $("privacyPolicy");
+    $("settingsPrivacyPolicy").addEventListener("click", () => privacyPolicy.showModal());
+    privacyPolicy.addEventListener("close", showPendingUpdate);
     void initializeLicenseSystem(showPendingUpdate);
     initializeStartupModal(showPendingUpdate);
     updateAmbient(state.current || null);
